@@ -1,0 +1,293 @@
+package app.chaiapp.core.ui
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.graphics.drawable.AnimatedImageDrawable
+import android.graphics.drawable.Drawable
+import android.os.Handler
+import android.os.Looper
+import android.util.LruCache
+import androidx.annotation.DrawableRes
+import androidx.annotation.RawRes
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.BiasAlignment
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import app.chaiapp.R
+import app.chaiapp.core.tea.TeaType
+import app.chaiapp.core.theme.ChaiColors
+import app.chaiapp.core.theme.ChaiPaint
+import app.chaiapp.core.theme.ChaiShape
+import app.chaiapp.core.theme.colors
+import java.io.File
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/* Рисунки приложения. Каждый что-то сообщает: блин и чайница остаток, пиала крепость пролива. */
+
+@DrawableRes
+fun TeaType.readyPhoto(): Int? = when (this) {
+    TeaType.Red -> R.drawable.photo_red
+    TeaType.Green -> R.drawable.photo_green
+    TeaType.White -> R.drawable.photo_white
+    TeaType.Oolong -> R.drawable.photo_oolong
+    TeaType.Gaba -> R.drawable.photo_gaba
+    TeaType.Roasted -> R.drawable.photo_roasted
+    TeaType.Shu -> R.drawable.photo_shu
+    TeaType.Sheng -> R.drawable.photo_sheng
+    TeaType.Herbal -> R.drawable.photo_herbal
+    TeaType.Other -> null
+}
+
+/** Память снимков: список листается без повторного чтения с диска. */
+private object PhotoCache : LruCache<String, ImageBitmap>(24 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
+}
+
+private fun loadPhoto(context: Context, own: File?, ready: Int?, width: Int): ImageBitmap? = runCatching {
+    fun decode(options: BitmapFactory.Options) =
+        if (own != null) BitmapFactory.decodeFile(own.path, options) else ready?.let { BitmapFactory.decodeResource(context.resources, it, options) }
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    decode(bounds)
+    val options = BitmapFactory.Options().apply {
+        inScaled = false
+        inSampleSize = 1
+        while (bounds.outWidth / (inSampleSize * 2) >= width) inSampleSize *= 2
+    }
+    decode(options)?.asImageBitmap()
+}.getOrNull()
+
+/** Снимок чая: свой или готовый для типа. Пока грузится, видна подкраска типа. [widthPx]: насколько крупно показываем. */
+@Composable
+fun TeaPhoto(type: TeaType?, own: File?, widthPx: Int, modifier: Modifier = Modifier, description: String? = null, alignment: Alignment = Alignment.TopCenter) {
+    val ready = type?.readyPhoto()
+    val base = type?.colors?.dot ?: ChaiColors.ground
+    // Тип ещё не выбран: просто светлое место под фото
+    val bottom = if (type == null) ChaiColors.groundDeep else lerp(ChaiColors.surface, base, 0.34f)
+    val back = remember(bottom) { Brush.verticalGradient(listOf(ChaiColors.surfaceHigh, bottom)) }
+    Box(modifier.background(back)) {
+        if (own == null && ready == null) return@Box
+        val context = LocalContext.current
+        val key = "${own?.name ?: ready}/$widthPx"
+        val still = LocalInspectionMode.current
+        val photo by produceState(PhotoCache[key] ?: if (still) loadPhoto(context, own, ready, widthPx) else null, key) {
+            if (PhotoCache[key] == null) {
+                withContext(Dispatchers.IO) { loadPhoto(context, own, ready, widthPx) ?: loadPhoto(context, null, ready, widthPx) }
+                    ?.let { PhotoCache.put(key, it) }
+            }
+            value = PhotoCache[key]
+        }
+        photo?.let { Image(it, description, Modifier.fillMaxSize(), alignment = alignment, contentScale = ContentScale.Crop) }
+    }
+}
+
+/** На широком окне от снимка видна полоса: берём ту, где чай и пиала. */
+val WideAlignment: Alignment = BiasAlignment(0f, -0.2f)
+
+/** На квадратике видно сам чай, а не край стола. */
+val ThumbAlignment: Alignment = BiasAlignment(-0.12f, 0f)
+
+/** Блин: отломано столько, сколько выпито. [part] от 0 до 1. */
+@Composable
+fun CakePicture(part: Float, size: Dp, modifier: Modifier = Modifier) {
+    val cake = ImageBitmap.imageResource(R.drawable.tea_cake)
+    Canvas(modifier.size(size)) { drawCake(cake, part) }
+}
+
+private fun DrawScope.drawCake(cake: ImageBitmap, part: Float) {
+    val u = size.width / 100f
+    fun image() = drawImage(cake, dstOffset = IntOffset.Zero, dstSize = IntSize(size.width.toInt(), size.height.toInt()))
+    if (part >= 0.985f) return image()
+    // Излом неровный, но всегда один и тот же: иначе блин «дышал» бы при каждой перерисовке
+    val jag = floatArrayOf(0f, 2.4f, -1.6f, 2.8f, -2.2f, 1.4f, -2.6f, 2f, -1.2f, 1.8f, 0f)
+    val start = -1.183f
+    val end = start - part * 2 * PI.toFloat()
+    fun ray(angle: Float, side: Int) = jag.mapIndexed { i, q ->
+        val r = i * 6.2f
+        val n = q * side
+        Offset((50 + r * cos(angle) - n * sin(angle)) * u, (50 + r * sin(angle) + n * cos(angle)) * u)
+    }
+    val a = ray(start, 1)
+    val b = ray(end, -1)
+    val piece = Path().apply {
+        moveTo(a[0].x, a[0].y)
+        a.drop(1).forEach { lineTo(it.x, it.y) }
+        for (i in 0..40) {
+            val q = start + (end - start) * i / 40
+            lineTo((50 + 62 * cos(q)) * u, (50 + 62 * sin(q)) * u)
+        }
+        b.reversed().forEach { lineTo(it.x, it.y) }
+        close()
+    }
+    clipPath(piece) {
+        image()
+        val edge = Path().apply {
+            moveTo(a.last().x, a.last().y)
+            a.reversed().drop(1).forEach { lineTo(it.x, it.y) }
+            b.forEach { lineTo(it.x, it.y) }
+        }
+        clipPath(Path().apply { addOval(Rect(Offset(50 * u, 50 * u), 46 * u)) }) {
+            drawPath(edge, ChaiPaint.cakeEdge, alpha = 0.55f, style = Stroke(3 * u))
+        }
+    }
+    if (part < 0.95f) {
+        for (i in 0 until 6) {
+            val q = start + (1 - part) * 2 * PI.toFloat() * (0.15f + 0.7f * ((i * 37 % 60) / 60f))
+            val r = 20f + i * 13 % 22
+            val w = (1.4f + i % 3 * 0.6f) * u
+            val h = (1f + i % 2 * 0.4f) * u
+            val center = Offset((50 + r * cos(q)) * u, (50 + r * sin(q)) * u)
+            drawOval(if (i % 2 == 1) ChaiPaint.crumbDark else ChaiPaint.crumbLight, center - Offset(w, h), Size(w * 2, h * 2))
+        }
+    }
+}
+
+/** Стеклянная чайница: уровень листа это остаток. */
+@Composable
+fun JarPicture(part: Float, width: Dp, modifier: Modifier = Modifier) {
+    val empty = ImageBitmap.imageResource(R.drawable.jar_empty)
+    val full = ImageBitmap.imageResource(R.drawable.jar_full)
+    Canvas(modifier.width(width).aspectRatio(empty.width.toFloat() / empty.height)) {
+        val target = IntSize(size.width.toInt(), size.height.toInt())
+        drawImage(empty, dstSize = target)
+        if (part > 0) {
+            val level = 95.4f - 71.5f * part.coerceAtMost(1f)
+            val x = floatArrayOf(0f, 20f, 38f, 55f, 72f, 88f, 100f)
+            val q = floatArrayOf(0f, -1.6f, -0.2f, -2f, -0.4f, -1.4f, -0.1f)
+            val leaf = Path().apply {
+                moveTo(0f, size.height)
+                x.forEachIndexed { i, px -> lineTo(px / 100 * size.width, (level + q[i]) / 100 * size.height) }
+                lineTo(size.width, size.height)
+                close()
+            }
+            clipPath(leaf) { drawImage(full, dstSize = target) }
+        }
+    }
+}
+
+/** Пиала с настоем: от пролива к проливу он светлеет. */
+@Composable
+fun BowlPicture(type: TeaType, index: Int, count: Int, size: Dp, modifier: Modifier = Modifier) {
+    val cup = ImageBitmap.imageResource(R.drawable.tea_cup)
+    val brew = lerp(type.colors.brew, ChaiPaint.brewPale, 0.78f * index / max(6, count - 1))
+    Canvas(modifier.size(size)) {
+        drawImage(cup, dstSize = IntSize(this.size.width.toInt(), this.size.height.toInt()))
+        val radius = this.size.width * 0.36f
+        drawCircle(
+            Brush.radialGradient(0f to brew, 0.86f to brew, 1f to brew.copy(alpha = 0f), center = center, radius = radius),
+            radius, alpha = 0.84f,
+        )
+        val glint = Size(radius * 0.6f, radius * 0.36f)
+        val at = Offset(center.x - radius * 0.6f, center.y - radius * 0.68f)
+        rotate(-30f, at + Offset(glint.width / 2, glint.height / 2)) { drawOval(ChaiPaint.glint, at, glint) }
+    }
+}
+
+/** Питомец: рисунок, который не шире [width] и на низком экране не выше доли окна. */
+@Composable
+fun Pet(@DrawableRes still: Int, width: Dp, description: String, modifier: Modifier = Modifier, @RawRes live: Int? = null) {
+    val image = ImageBitmap.imageResource(still)
+    val ratio = image.width.toFloat() / image.height
+    val limit = if (isLowWindow()) 130.dp else Dp.Unspecified
+    val frame = modifier.widthIn(max = width).heightIn(max = limit).aspectRatio(ratio, matchHeightConstraintsFirst = isLowWindow())
+    val moving = live != null && !LocalInspectionMode.current && ValueAnimator.areAnimatorsEnabled()
+    if (moving) LivePicture(live, still, description, frame) else Image(image, description, frame)
+}
+
+/** Живой рисунок. Пока он читается или не прочитался, на его месте обычный. */
+@Composable
+private fun LivePicture(@RawRes live: Int, @DrawableRes still: Int, description: String, modifier: Modifier) {
+    val context = LocalContext.current
+    val drawable by produceState<AnimatedImageDrawable?>(null, live) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { ImageDecoder.decodeDrawable(ImageDecoder.createSource(context.resources, live)) as? AnimatedImageDrawable }.getOrNull()
+        }
+    }
+    val ready = drawable
+    if (ready == null) {
+        Image(ImageBitmap.imageResource(still), description, modifier)
+        return
+    }
+    var frame by remember { mutableIntStateOf(0) }
+    DisposableEffect(ready) {
+        val handler = Handler(Looper.getMainLooper())
+        ready.callback = object : Drawable.Callback {
+            override fun invalidateDrawable(who: Drawable) {
+                frame++
+            }
+
+            override fun scheduleDrawable(who: Drawable, what: Runnable, at: Long) {
+                handler.postAtTime(what, who, at)
+            }
+
+            override fun unscheduleDrawable(who: Drawable, what: Runnable) = handler.removeCallbacks(what, who)
+        }
+        ready.start()
+        onDispose {
+            ready.stop()
+            ready.callback = null
+            handler.removeCallbacksAndMessages(ready)
+        }
+    }
+    Canvas(modifier) {
+        // Чтение счётчика и есть подписка: новый кадр перерисовывает только этот рисунок
+        if (frame >= 0) {
+            ready.setBounds(0, 0, size.width.toInt(), size.height.toInt())
+            drawIntoCanvas { ready.draw(it.nativeCanvas) }
+        }
+    }
+}
+
+/** Квадратик со снимком в строке списка. */
+@Composable
+fun TeaThumb(type: TeaType?, own: File?, modifier: Modifier = Modifier) {
+    TeaPhoto(type, own, THUMB_PX, modifier.size(56.dp).clip(ChaiShape.field), alignment = ThumbAlignment)
+}
+
+private const val THUMB_PX = 240
+

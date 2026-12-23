@@ -1,0 +1,208 @@
+package app.chaiapp
+
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalInspectionMode
+import app.chaiapp.core.ai.AiError
+import app.chaiapp.core.ai.AiResult
+import app.chaiapp.core.theme.ChaiColors
+import app.chaiapp.core.theme.ChaiTheme
+import app.chaiapp.feature.brew.TimerState
+import app.chaiapp.core.data.Draft
+import app.chaiapp.core.data.SortOrder
+import app.chaiapp.core.data.TeaFull
+import app.chaiapp.core.data.Tweak
+import app.chaiapp.core.tea.TeaType
+import app.chaiapp.core.tea.Vessel
+import app.chaiapp.core.ui.SheetBody
+import app.chaiapp.core.ui.SheetHandle
+import app.chaiapp.core.ui.numberText
+import app.chaiapp.feature.card.CardActions
+import app.chaiapp.feature.card.CardScreen
+import app.chaiapp.feature.card.PackSheet
+import app.chaiapp.feature.card.VesselSheet
+import app.chaiapp.feature.form.Field
+import app.chaiapp.feature.form.FormActions
+import app.chaiapp.feature.form.FormScreen
+import app.chaiapp.feature.form.FormState
+import app.chaiapp.feature.form.LeaveSheet
+import app.chaiapp.feature.form.TypeSheet
+import app.chaiapp.feature.home.HomeScreen
+import app.chaiapp.feature.home.QuickSheet
+import app.chaiapp.feature.home.ShelfActions
+import app.chaiapp.feature.home.ShelfFilter
+import app.chaiapp.feature.home.ShelfUi
+import app.chaiapp.feature.home.Tab
+import app.chaiapp.feature.home.buildShelf
+import app.chaiapp.feature.stand.Samples
+import app.chaiapp.feature.probe.KeyStatus
+import app.chaiapp.feature.probe.ProbeContent
+import app.chaiapp.feature.probe.ProbeUi
+import java.io.File
+import java.util.Locale
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.GraphicsMode
+
+/** Снимки на разных окнах и размерах шрифта. Файлы: app/build/screenshots. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+abstract class Shots {
+    protected val windows = mapOf(
+        "narrow" to "w320dp-h640dp-420dpi",
+        "phone" to "w412dp-h915dp-420dpi",
+        "square" to "w673dp-h720dp-420dpi",
+        "wide" to "w915dp-h412dp-land-420dpi",
+    )
+
+    protected val now = 1_798_000_000_000
+
+    protected fun shoot(name: String, english: Boolean = true, on: Set<String> = windows.keys, content: @Composable () -> Unit) {
+        for (language in listOf("ru", "en")) {
+            for ((window, qualifiers) in windows) {
+                for (scale in listOf(1.0f, 1.3f, 2.0f)) {
+                    if (window !in on) continue
+                    // Английский и крупный шрифт на всех окнах ни к чему: хватает телефона и узкого
+                    if (language == "en" && (!english || window !in listOf("phone", "narrow") || scale > 1.3f)) continue
+                    RuntimeEnvironment.setQualifiers("$language-$qualifiers")
+                    RuntimeEnvironment.setFontScale(scale)
+                    take("$name-$window-$language-$scale") {
+                        Box(Modifier.fillMaxSize().background(ChaiColors.ground)) { content() }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Высокое окно: видно и то, что на телефоне ниже сгиба. */
+    protected fun shootLong(name: String, content: @Composable () -> Unit) {
+        for (scale in listOf(1.0f, 2.0f)) {
+            RuntimeEnvironment.setQualifiers("ru-w412dp-h2600dp-420dpi")
+            RuntimeEnvironment.setFontScale(scale)
+            take("long-$name-$scale", content)
+        }
+    }
+
+    private fun take(name: String, content: @Composable () -> Unit) {
+        val file = File("build/screenshots/$name.png")
+        captureRoboImage(file) {
+            // Снимок делается сразу: картинки читаются без очереди, кот стоит на месте
+            CompositionLocalProvider(LocalInspectionMode provides true) { ChaiTheme(content) }
+        }
+        // Компьютеру иногда не хватает памяти, и снимок выходит пустым. Такой снимок ничего не проверяет
+        val corner = BitmapFactory.decodeFile(file.path).getPixel(5, 5)
+        assertTrue("$name: снимок пустой", corner ushr 24 == 255)
+    }
+
+    protected fun shelf(teas: List<TeaFull>, drafts: List<Draft> = emptyList(), filter: ShelfFilter = ShelfFilter.All, query: String = "") =
+        buildShelf(teas, drafts, SortOrder.Recent, filter, query, Locale.forLanguageTag("ru")) { it.name }
+
+    @Composable
+    protected fun Home(ui: ShelfUi, tab: Tab = Tab.Teas) = HomeScreen(ui, ui.query, { File(it) }, now, ShelfActions(onStand = {}), tab)
+
+    @Composable
+    protected fun Card(full: TeaFull) = CardScreen(full, "€", { File(it) }, now, CardActions())
+
+    @Composable
+    protected fun Form(form: FormState) = FormScreen(form, "€", { File(it) }, false, null, {}, FormActions())
+
+    /** Шторка живёт в отдельном окне, поэтому на снимке стоит её содержимое на том же фоне. */
+    @Composable
+    protected fun Sheet(content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize().background(ChaiColors.surfaceHigh)) {
+        SheetBody {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { SheetHandle() }
+            content()
+        }
+    }
+
+    protected val format = { value: Double -> numberText(value, Locale.forLanguageTag("ru")) }
+}
+
+class ShelfShots : Shots() {
+    @Test
+    fun home() = shoot("home") { Home(shelf(Samples.teas(now))) }
+
+    @Test
+    fun homeMany() = shoot("home-many", english = false) {
+        val draft = FormState().with(Field.Name, "Лао Ча Тоу").withType(TeaType.Shu, format)
+        Home(shelf(Samples.many(now), listOf(Draft(1, now, draft.toJson()))))
+    }
+
+    @Test
+    fun homeEmpty() = shoot("home-empty") { Home(shelf(emptyList())) }
+
+    @Test
+    fun homeNotFound() = shoot("home-notfound", english = false) { Home(shelf(Samples.many(now), query = "матча")) }
+
+    @Test
+    fun homeArchive() = shoot("home-archive", english = false) { Home(shelf(Samples.teas(now), filter = ShelfFilter.Archive)) }
+
+    @Test
+    fun diaryEmpty() = shoot("diary-empty", english = false) { Home(shelf(Samples.teas(now)), Tab.Diary) }
+}
+
+class CardShots : Shots() {
+    @Test
+    fun card() = shoot("card") { Card(Samples.teas(now)[0]) }
+
+    /** Карточка целиком: с поправками, с двумя пачками, на исходе и закончившаяся. */
+    @Test
+    fun long() {
+        val teas = Samples.teas(now)
+        val tuned = teas[0].copy(tweaks = listOf(Tweak(1, Vessel.Gaiwan, Tweak.GRAMS, 7.0), Tweak(1, Vessel.Gaiwan, Tweak.brew(2), 20.0)))
+        for ((name, full) in listOf("shu" to tuned, "oolong" to teas[2], "low" to teas[3], "gone" to teas[7])) shootLong("card-$name") { Card(full) }
+    }
+}
+
+class FormShots : Shots() {
+    @Test
+    fun long() {
+        val wrong = FormState.edit(Samples.teas(now)[0], format).with(Field.Gongfu, "10, 9000").with(Field.TempMin, "99").checkedAll()
+        for ((name, form) in listOf("new" to FormState(), "error" to wrong)) shootLong("form-$name") { Form(form) }
+    }
+
+    @Test
+    fun form() = shoot("form") { Form(FormState().withType(TeaType.Red, format)) }
+
+    @Test
+    fun probe() = shoot("probe", english = false) {
+        ProbeContent(
+            ui = ProbeUi(key = KeyStatus.Saved, result = AiResult.Failed(AiError.Denied, "HTTP 403 PERMISSION_DENIED: Your project has been denied access.")),
+            timer = TimerState.Done(lateMillis = 180, screenWasOn = false),
+            onBack = {},
+            onSaveKey = { _, _ -> },
+            onDeleteKey = {},
+            onSend = {},
+            onCopy = {},
+        )
+    }
+}
+
+class SheetShots : Shots() {
+    @Test
+    fun sheetType() = shoot("sheet-type", english = false, on = setOf("phone", "narrow")) { Sheet { TypeSheet(TeaType.Oolong) {} } }
+
+    @Test
+    fun sheetVessel() = shoot("sheet-vessel", english = false, on = setOf("phone", "narrow")) { Sheet { VesselSheet(Samples.teas(now)[0]) {} } }
+
+    @Test
+    fun sheetPack() = shoot("sheet-pack", english = false, on = setOf("phone", "narrow")) { Sheet { PackSheet(Samples.teas(now)[0].packs.last(), "€") {} } }
+
+    @Test
+    fun sheetQuick() = shoot("sheet-quick", english = false, on = setOf("phone", "narrow")) { Sheet { QuickSheet(shelf(Samples.teas(now)).recent, {}, {}, {}) } }
+
+    @Test
+    fun sheetLeave() = shoot("sheet-leave", english = false, on = setOf("phone", "narrow")) { Sheet { LeaveSheet(false, {}, {}, {}) } }
+}

@@ -1,0 +1,110 @@
+package app.chaiapp.core.data
+
+import android.content.Context
+import androidx.room3.ColumnTypeConverters
+import androidx.room3.Dao
+import androidx.room3.Database
+import androidx.room3.Insert
+import androidx.room3.Query
+import androidx.room3.Room
+import androidx.room3.RoomDatabase
+import androidx.room3.Transaction
+import androidx.room3.Update
+import androidx.room3.Upsert
+import androidx.sqlite.driver.AndroidSQLiteDriver
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface TeaDao {
+    @Transaction
+    @Query("SELECT * FROM tea WHERE status != 'Gone'")
+    fun teas(): Flow<List<TeaFull>>
+
+    @Transaction
+    @Query("SELECT * FROM tea WHERE id = :id")
+    fun watchTea(id: Long): Flow<TeaFull?>
+
+    @Transaction
+    @Query("SELECT * FROM tea WHERE id = :id")
+    suspend fun tea(id: Long): TeaFull?
+
+    @Insert
+    suspend fun insertTea(tea: Tea): Long
+
+    @Update
+    suspend fun updateTea(tea: Tea)
+
+    @Query("UPDATE tea SET status = :status WHERE id = :id")
+    suspend fun setStatus(id: Long, status: TeaStatus)
+
+    @Insert
+    suspend fun insertPacks(packs: List<Pack>)
+
+    @Query("DELETE FROM pack WHERE teaId = :teaId")
+    suspend fun deletePacks(teaId: Long)
+
+    @Upsert
+    suspend fun putTweaks(tweaks: List<Tweak>)
+
+    @Query("DELETE FROM tweak WHERE teaId = :teaId")
+    suspend fun deleteTweaks(teaId: Long)
+
+    @Query("DELETE FROM tweak WHERE teaId = :teaId AND vessel = :vessel AND step = :step")
+    suspend fun deleteTweak(teaId: Long, vessel: app.chaiapp.core.tea.Vessel, step: String)
+
+    @Query("SELECT * FROM brew WHERE teaId = :teaId ORDER BY at DESC")
+    fun brews(teaId: Long): Flow<List<Brew>>
+
+    @Insert
+    suspend fun insertBrew(brew: Brew): Long
+
+    @Query("SELECT * FROM draft ORDER BY savedAt DESC")
+    fun drafts(): Flow<List<Draft>>
+
+    @Query("SELECT * FROM draft WHERE id = :id")
+    suspend fun draft(id: Long): Draft?
+
+    @Upsert
+    suspend fun putDraft(draft: Draft): Long
+
+    @Query("DELETE FROM draft WHERE id = :id")
+    suspend fun deleteDraft(id: Long)
+
+    @Query("SELECT value FROM setting WHERE name = :name")
+    fun setting(name: String): Flow<String?>
+
+    @Upsert
+    suspend fun putSetting(setting: Setting)
+
+    @Query("SELECT photo FROM tea WHERE photo IS NOT NULL")
+    suspend fun photos(): List<String>
+
+    @Query("SELECT form FROM draft")
+    suspend fun draftForms(): List<String>
+
+    @Query("DELETE FROM tea")
+    suspend fun deleteAllTeas()
+
+    @Query("DELETE FROM draft")
+    suspend fun deleteAllDrafts()
+}
+
+/**
+ * База. Новая версия выходит только вместе с переносом данных: удаление базы при обновлении
+ * намеренно не включено, приложение скорее упадёт на проверке, чем молча сотрёт дневник.
+ */
+@Database(
+    entities = [Tea::class, Pack::class, Tweak::class, Brew::class, Draft::class, Setting::class],
+    version = 1,
+)
+@ColumnTypeConverters(Converters::class)
+abstract class ChaiDatabase : RoomDatabase() {
+    abstract fun dao(): TeaDao
+
+    companion object {
+        const val FILE = "chai.db"
+
+        fun open(context: Context): ChaiDatabase =
+            Room.databaseBuilder(context, ChaiDatabase::class.java, FILE).setDriver(AndroidSQLiteDriver()).build()
+    }
+}

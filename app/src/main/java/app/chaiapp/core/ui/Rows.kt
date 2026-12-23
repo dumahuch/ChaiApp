@@ -1,0 +1,221 @@
+package app.chaiapp.core.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.chaiapp.R
+import app.chaiapp.core.tea.TeaType
+import app.chaiapp.core.theme.ChaiColors
+import app.chaiapp.core.theme.ChaiShape
+import app.chaiapp.core.theme.ChaiSize
+import app.chaiapp.core.theme.ChaiSpace
+import app.chaiapp.core.theme.ChaiType
+
+/** Название слева, значение справа. Вместе не помещаются: значение уходит вниз, к правому краю. */
+@Composable
+fun SplitRow(modifier: Modifier = Modifier, leftMin: Dp = 140.dp, left: @Composable () -> Unit, right: @Composable () -> Unit) {
+    Layout(
+        content = {
+            Column { left() }
+            Row(verticalAlignment = Alignment.CenterVertically) { right() }
+        },
+        modifier = modifier.fillMaxWidth(),
+    ) { (start, end), constraints ->
+        val width = constraints.maxWidth
+        val gap = ChaiSpace.s4.roundToPx()
+        val value = end.measure(Constraints(maxWidth = width))
+        val wanted = minOf(start.maxIntrinsicWidth(Constraints.Infinity), leftMin.roundToPx())
+        val oneLine = value.width == 0 || wanted + gap + value.width <= width
+        val room = if (oneLine && value.width > 0) width - gap - value.width else width
+        val label = start.measure(Constraints(maxWidth = room))
+        if (oneLine) {
+            val height = maxOf(label.height, value.height, constraints.minHeight)
+            layout(width, height) {
+                label.placeRelative(0, (height - label.height) / 2)
+                value.placeRelative(width - value.width, (height - value.height) / 2)
+            }
+        } else {
+            val body = label.height + value.height
+            val height = maxOf(body, constraints.minHeight)
+            layout(width, height) {
+                label.placeRelative(0, (height - body) / 2)
+                value.placeRelative(width - value.width, (height - body) / 2 + label.height)
+            }
+        }
+    }
+}
+
+/** Тонкая черта над строкой. */
+fun Modifier.topLine(show: Boolean = true) =
+    if (show) drawBehind { drawLine(ChaiColors.line, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) } else this
+
+/** Строка карточки. С [onClick] нажимается вся. [first]: без черты сверху. */
+@Composable
+fun ChaiRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    caption: String? = null,
+    value: String? = null,
+    first: Boolean = false,
+    danger: Boolean = false,
+    dot: TeaType? = null,
+    onClick: (() -> Unit)? = null,
+) {
+    SplitRow(
+        modifier = modifier
+            .topLine(!first)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .heightIn(min = ChaiSize.touch)
+            .padding(vertical = ChaiSpace.s2),
+        left = { RowTitle(title, caption, dot, danger) },
+        right = {
+            Row(horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s2), verticalAlignment = Alignment.CenterVertically) {
+                if (!value.isNullOrEmpty()) {
+                    Text(value, style = ChaiType.strong, color = ChaiColors.ink, textAlign = TextAlign.End, modifier = Modifier.weight(1f, fill = false))
+                }
+                if (onClick != null && !danger) RowIcon(R.drawable.ic_chevron)
+            }
+        },
+    )
+}
+
+/** Строка выбора в шторке: галочка у выбранного. */
+@Composable
+fun PickRow(title: String, selected: Boolean, onClick: () -> Unit, caption: String? = null, first: Boolean = false, dot: TeaType? = null) {
+    SplitRow(
+        modifier = Modifier
+            .topLine(!first)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .heightIn(min = ChaiSize.touch)
+            .padding(vertical = ChaiSpace.s2),
+        left = { RowTitle(title, caption, dot, false) },
+        right = { if (selected) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(22.dp), tint = ChaiColors.ink) },
+    )
+}
+
+/** Строка со значком слева: действие в шторке. */
+@Composable
+fun ActionRow(icon: Int, title: String, onClick: () -> Unit, first: Boolean = false) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .topLine(!first)
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = ChaiSize.touch)
+            .padding(vertical = ChaiSpace.s2),
+        horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s4),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RowIcon(icon)
+        Text(title, style = ChaiType.body, color = ChaiColors.ink)
+    }
+}
+
+@Composable
+private fun RowIcon(icon: Int) = Icon(painterResource(icon), null, Modifier.size(18.dp), tint = ChaiColors.inkSoft)
+
+@Composable
+private fun RowTitle(title: String, caption: String?, dot: TeaType?, danger: Boolean) {
+    Row(horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s3)) {
+        if (dot != null) TypeDot(dot, Modifier.padding(top = with(LocalDensity.current) { (ChaiType.body.lineHeight.toDp() - 8.dp) / 2 }))
+        Column {
+            Text(title, style = ChaiType.body, color = if (danger) ChaiColors.danger else ChaiColors.ink)
+            if (!caption.isNullOrEmpty()) Text(caption, style = ChaiType.caption, color = ChaiColors.inkSoft)
+        }
+    }
+}
+
+/** «−», число и «+». Число можно вписать: касание открывает шторку. */
+@Composable
+fun StepRow(
+    title: String,
+    value: String,
+    lessLabel: String,
+    moreLabel: String,
+    typeLabel: String,
+    onLess: () -> Unit,
+    onMore: () -> Unit,
+    onType: (() -> Unit)?,
+    first: Boolean = false,
+) {
+    SplitRow(
+        modifier = Modifier.topLine(!first).heightIn(min = ChaiSize.touch).padding(vertical = ChaiSpace.s2),
+        leftMin = 100.dp,
+        left = { Text(title, style = ChaiType.body, color = ChaiColors.ink) },
+        right = {
+            Row(Modifier.offset(x = ChaiSpace.s1), verticalAlignment = Alignment.CenterVertically) {
+                ChaiIconButton(R.drawable.ic_minus, lessLabel, onLess)
+                val type = if (onType == null) Modifier else Modifier
+                    .clip(ChaiShape.field)
+                    .clickable(role = Role.Button, onClick = onType)
+                    .semantics { contentDescription = typeLabel }
+                Row(
+                    type.heightIn(min = ChaiSize.touch).widthIn(min = 64.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        value,
+                        style = ChaiType.strong,
+                        color = ChaiColors.ink,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        modifier = if (onType == null) Modifier else Modifier.dottedUnderline(),
+                    )
+                }
+                ChaiIconButton(R.drawable.ic_plus, moreLabel, onMore)
+            }
+        },
+    )
+}
+
+/** Точки под числом: его можно вписать. */
+private fun Modifier.dottedUnderline() = drawBehind {
+    val step = 4.dp.toPx()
+    val y = size.height + 1.dp.toPx()
+    drawLine(
+        ChaiColors.outline, Offset(0f, y), Offset(size.width, y), 1.5.dp.toPx(),
+        cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.1f, step)),
+    )
+}
+
+/** Строка пролива: рисунок, подпись, время. */
+@Composable
+fun InfusionRow(first: Boolean, picture: @Composable () -> Unit, label: @Composable () -> Unit, time: @Composable () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().topLine(!first).heightIn(min = ChaiSize.touch).padding(vertical = ChaiSpace.s1),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s3),
+    ) {
+        Row(Modifier.widthIn(min = 40.dp), horizontalArrangement = Arrangement.Center) { picture() }
+        SplitRow(left = label, right = time, leftMin = 110.dp)
+    }
+}

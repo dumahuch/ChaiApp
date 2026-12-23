@@ -1,0 +1,146 @@
+# Test bench on an emulator. Only ever talks to the emulator it started itself.
+. (Join-Path $PSScriptRoot 'common.ps1')
+Set-Location $Root
+
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'build.ps1')
+if ($LASTEXITCODE -ne 0) { Fail 'Build failed, emulator not started.' }
+
+$sdk = Find-Sdk
+$adb = Join-Path $sdk 'platform-tools\adb.exe'
+$emulator = Join-Path $sdk 'emulator\emulator.exe'
+$apk = Join-Path $Results 'ChaiApp.apk'
+$out = Join-Path $Results 'emulator'
+# The test build has its own id and its own data
+$package = 'app.chaiapp.stand'
+$screen = "$package/app.chaiapp.MainActivity"
+$port = 5580
+$serial = "emulator-$port"
+
+if (-not (Test-Path $emulator)) { Fail 'No emulator in the SDK. Android Studio > Settings > Android SDK > SDK Tools > Android Emulator.' }
+$ErrorActionPreference = 'Continue'
+$avds = @(& $emulator -list-avds | Where-Object { $_ -and ($_ -notmatch '\s') })
+if ($avds.Count -eq 0) { Fail 'No virtual device. Android Studio > Tools > Device Manager > + > Pixel 9, API 37.' }
+$avd = @($avds | Where-Object { $_ -match '37' }) + $avds | Select-Object -First 1
+
+if (@(& $adb devices) -match "^$serial\s") { Fail "Something already runs as $serial. Close it first." }
+if (Test-Path $out) { Remove-Item -Recurse -Force $out }
+New-Item -ItemType Directory -Force $out | Out-Null
+$report = Join-Path $out 'report.txt'
+function Note([string]$text) { Write-Host $text; Add-Content -Path $report -Value $text -Encoding UTF8 }
+
+# Every command goes to our own serial and nowhere else
+function A { & $adb -s $serial @args }
+
+Note "Virtual device: $avd"
+$process = Start-Process -FilePath $emulator -ArgumentList @('-avd', $avd, '-port', "$port", '-read-only', '-no-snapshot', '-no-boot-anim') -PassThru
+try {
+    $deadline = (Get-Date).AddMinutes(6)
+    do {
+        Start-Sleep -Seconds 3
+        if ($process.HasExited) { throw 'The emulator closed by itself. Is this virtual device already running?' }
+        if ((Get-Date) -gt $deadline) { throw 'The emulator did not start in 6 minutes.' }
+        $booted = "$(A shell getprop sys.boot_completed 2>$null)".Trim()
+    } while ($booted -ne '1')
+    $api = "$(A shell getprop ro.build.version.sdk)".Trim()
+    Note "Android API: $api"
+
+    A shell settings put global hide_error_dialogs 1 | Out-Null
+    Note "Install: $(A install -r $apk | Select-Object -Last 1)"
+    A shell pm grant $package android.permission.POST_NOTIFICATIONS | Out-Null
+
+    function Shot([string]$name) {
+        A shell screencap -p /sdcard/shot.png | Out-Null
+        A pull /sdcard/shot.png (Join-Path $out "$name.png") | Out-Null
+    }
+    function Screen-Xml {
+        A shell uiautomator dump /sdcard/ui.xml | Out-Null
+        $file = Join-Path $out 'ui.xml'
+        A pull /sdcard/ui.xml $file | Out-Null
+        [xml](Get-Content -Raw -Encoding UTF8 $file)
+    }
+    function Tap-Text([string]$text) {
+        foreach ($try in 1..5) {
+            $node = (Screen-Xml).SelectNodes('//node') | Where-Object { $_.text -eq $text -or $_.'content-desc' -eq $text } | Select-Object -First 1
+            if ($node -and $node.bounds -match '\[(\d+),(\d+)\]\[(\d+),(\d+)\]') {
+                $x = [int](([int]$matches[1] + [int]$matches[3]) / 2)
+                $y = [int](([int]$matches[2] + [int]$matches[4]) / 2)
+                A shell input tap $x $y | Out-Null
+                Start-Sleep -Seconds 1
+                return
+            }
+            A shell input swipe 500 1500 500 700 300 | Out-Null
+            Start-Sleep -Seconds 1
+        }
+        throw "Button '$text' not found on the screen."
+    }
+    function Open-App([string]$language) {
+        A shell am force-stop $package | Out-Null
+        A shell cmd locale set-app-locales $package --locales $language | Out-Null
+        A shell am start -W -n $screen | Out-Null
+        Start-Sleep -Seconds 3
+    }
+
+    # 1. Home screen: two languages, big font, narrow window
+    Open-App 'ru-RU'; Shot 'home-ru'
+    A shell settings put system font_scale 2.0 | Out-Null
+    Open-App 'ru-RU'; Shot 'home-ru-font2'
+    A shell settings put system font_scale 1.0 | Out-Null
+    A shell wm size 840x1680 | Out-Null
+    A shell wm density 420 | Out-Null
+    Open-App 'ru-RU'; Shot 'home-ru-narrow'
+    A shell wm size reset | Out-Null
+    A shell wm density reset | Out-Null
+
+    # Shelf with sample teas and a tea card
+    Open-App 'en-US'
+    Tap-Text 'Diary'; Tap-Text 'Test stand'; Tap-Text 'Eight sample teas'
+    Open-App 'ru-RU'; Shot 'shelf-ru'
+    A shell input tap 300 900 | Out-Null
+    Start-Sleep -Seconds 2; Shot 'card-ru'
+
+    # 2. Timer in background with strict audio rules (Android 17 and newer)
+    if ([int]$api -ge 37) { A shell cmd audio set-enable-hardening enable | Out-Null; Note 'Strict background audio: on' }
+    else { Note 'Strict background audio: not available below API 37' }
+
+    function Run-Timer([string]$name, [bool]$screenOff) {
+        Open-App 'en-US'
+        Tap-Text 'Diary'; Tap-Text 'Test stand'; Tap-Text 'Test screen'
+        A logcat -c | Out-Null
+        Tap-Text '10 s'
+        A shell input keyevent 3 | Out-Null
+        if ($screenOff) { A shell input keyevent 223 | Out-Null }
+        Start-Sleep -Seconds 16
+        if ($screenOff) {
+            A shell input keyevent 224 | Out-Null
+            A shell wm dismiss-keyguard | Out-Null
+            Start-Sleep -Seconds 1
+        }
+        A shell cmd statusbar expand-notifications | Out-Null
+        Start-Sleep -Seconds 1
+        Shot "timer-$name-shade"
+        A shell cmd statusbar collapse | Out-Null
+        A shell am start -W -n $screen | Out-Null
+        Start-Sleep -Seconds 1
+        $line = (Screen-Xml).SelectNodes('//node') | Where-Object { $_.text -like 'Rang *' } | Select-Object -First 1
+        if ($line) { Note "Timer ($name): $($line.text)" } else { Note "Timer ($name): DID NOT RING" }
+        $muted = @(A logcat -d | Select-String -Pattern 'AudioHardening.*app\.chaiapp')
+        if ($muted.Count -gt 0) { Note "Sound was blocked: $($muted[0])" } else { Note 'Sound block messages: none' }
+    }
+    Run-Timer 'screen-on' $false
+    Run-Timer 'screen-off' $true
+
+    $crash = @(A logcat -d -b crash | Select-String -Pattern 'app\.chaiapp')
+    Note "Crashes: $($crash.Count)"
+    if ($crash.Count -gt 0) { A logcat -d -b crash | Set-Content -Path (Join-Path $out 'crash.txt') -Encoding UTF8 }
+    Note 'FINISHED'
+}
+catch {
+    Note "ERROR: $($_.Exception.Message)"
+}
+finally {
+    A emu kill 2>$null | Out-Null
+    Start-Sleep -Seconds 5
+    if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+}
+Write-Host ''
+Write-Host 'DONE. Tell Claude.' -ForegroundColor Green

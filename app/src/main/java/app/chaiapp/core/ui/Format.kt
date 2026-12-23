@@ -1,0 +1,130 @@
+package app.chaiapp.core.ui
+
+import android.content.res.Resources
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import app.chaiapp.R
+import app.chaiapp.core.data.Tea
+import app.chaiapp.core.tea.TeaGroup
+import app.chaiapp.core.tea.TeaType
+import app.chaiapp.core.tea.Vessel
+import app.chaiapp.core.tea.WaterStage
+import app.chaiapp.core.tea.averageRating
+import java.math.RoundingMode
+import java.text.NumberFormat
+import java.time.Instant
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+
+/** Число без лишних нулей, с запятой или точкой по языку приложения. */
+fun numberText(value: Double, locale: Locale, digits: Int = 2): String =
+    NumberFormat.getNumberInstance(locale).apply {
+        maximumFractionDigits = digits
+        isGroupingUsed = false
+        roundingMode = RoundingMode.HALF_UP
+    }.format(value)
+
+fun Resources.appLocale(): Locale = configuration.locales[0]
+
+@Composable
+fun numberText(value: Double, digits: Int = 2): String = numberText(value, androidx.compose.ui.platform.LocalResources.current.appLocale(), digits)
+
+@Composable
+fun gramsText(value: Double): String = stringResource(R.string.grams, numberText(value))
+
+@Composable
+fun secondsText(seconds: Int): String = when {
+    seconds < 60 -> stringResource(R.string.seconds, seconds)
+    seconds % 60 == 0 -> stringResource(R.string.minutes, seconds / 60)
+    else -> stringResource(R.string.minutes_seconds, seconds / 60, seconds % 60)
+}
+
+@Composable
+fun waterText(tea: Tea): String =
+    if (tea.tempMin == tea.tempMax) stringResource(R.string.degrees, tea.tempMax) else stringResource(R.string.degrees_range, tea.tempMin, tea.tempMax)
+
+@Composable
+fun ratingText(tea: Tea): String = tea.averageRating?.let { stringResource(R.string.rating_of_five, numberText(it, 1)) } ?: stringResource(R.string.rating_none)
+
+/** Полных календарных дней с того момента: «вчера» это другой день, а не 24 часа. */
+fun daysSince(at: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): Int =
+    ChronoUnit.DAYS.between(Instant.ofEpochMilli(at).atZone(zone).toLocalDate(), Instant.ofEpochMilli(now).atZone(zone).toLocalDate()).toInt()
+
+@Composable
+fun agoText(at: Long?, now: Long): String {
+    if (at == null) return stringResource(R.string.ago_new)
+    val days = daysSince(at, now)
+    return when {
+        days <= 0 -> stringResource(R.string.ago_today)
+        days == 1 -> stringResource(R.string.ago_yesterday)
+        days < 31 -> pluralStringResource(R.plurals.ago_days, days, days)
+        days < 365 -> (days / 30.5).toInt().let { pluralStringResource(R.plurals.ago_months, it, it) }
+        else -> stringResource(R.string.ago_year)
+    }
+}
+
+@get:StringRes
+val TeaType.label: Int
+    get() = when (this) {
+        TeaType.Red -> R.string.type_red
+        TeaType.Green -> R.string.type_green
+        TeaType.White -> R.string.type_white
+        TeaType.Oolong -> R.string.type_oolong
+        TeaType.Gaba -> R.string.type_gaba
+        TeaType.Roasted -> R.string.type_roasted
+        TeaType.Shu -> R.string.type_shu
+        TeaType.Sheng -> R.string.type_sheng
+        TeaType.Herbal -> R.string.type_herbal
+        TeaType.Other -> R.string.type_other
+    }
+
+@get:StringRes
+val TeaType.about: Int
+    get() = when (this) {
+        TeaType.Red -> R.string.type_red_about
+        TeaType.Green -> R.string.type_green_about
+        TeaType.White -> R.string.type_white_about
+        TeaType.Oolong -> R.string.type_oolong_about
+        TeaType.Gaba -> R.string.type_gaba_about
+        TeaType.Roasted -> R.string.type_roasted_about
+        TeaType.Shu -> R.string.type_shu_about
+        TeaType.Sheng -> R.string.type_sheng_about
+        TeaType.Herbal -> R.string.type_herbal_about
+        TeaType.Other -> R.string.type_other_about
+    }
+
+@get:StringRes
+val TeaGroup.label: Int
+    get() = when (this) {
+        TeaGroup.Red -> R.string.group_red
+        TeaGroup.Green -> R.string.group_green
+        TeaGroup.White -> R.string.group_white
+        TeaGroup.Oolong -> R.string.group_oolong
+        TeaGroup.Puer -> R.string.group_puer
+        TeaGroup.Herbal -> R.string.group_herbal
+        TeaGroup.Other -> R.string.group_other
+    }
+
+/** Точка группы: у пуэра и улуна берём первый их вид. */
+val TeaGroup.dot: TeaType get() = TeaType.entries.first { it.group == this }
+
+@get:StringRes
+val Vessel.label: Int
+    get() = when (this) {
+        Vessel.Gaiwan -> R.string.vessel_gaiwan
+        Vessel.Yixing -> R.string.vessel_yixing
+        Vessel.Western -> R.string.vessel_western
+    }
+
+@get:StringRes
+val WaterStage.label: Int
+    get() = when (this) {
+        WaterStage.Shrimp -> R.string.water_shrimp
+        WaterStage.Crab -> R.string.water_crab
+        WaterStage.Fish -> R.string.water_fish
+        WaterStage.Pearls -> R.string.water_pearls
+        WaterStage.Torrent -> R.string.water_torrent
+    }
