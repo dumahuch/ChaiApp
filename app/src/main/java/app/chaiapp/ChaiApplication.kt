@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewmodel.CreationExtras
 import app.chaiapp.core.data.TeaRepository
+import app.chaiapp.feature.brew.Brewing
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -14,6 +15,9 @@ class ChaiApplication : Application() {
 
     /** Дела, которые должны закончиться, даже если экран уже закрыт. */
     val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Идущее чаепитие: одно на всё приложение, экраны к нему только подключаются. */
+    val brewing by lazy { Brewing(this, repository, background) }
 
     override fun onCreate() {
         super.onCreate()

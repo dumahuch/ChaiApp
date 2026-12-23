@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
+import app.chaiapp.core.data.Brew
 import app.chaiapp.core.data.ChaiDatabase
 import app.chaiapp.core.data.Pack
 import app.chaiapp.core.data.PhotoStore
@@ -17,6 +18,7 @@ import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.tea.Vessel
 import app.chaiapp.core.tea.grams
 import app.chaiapp.core.tea.left
+import app.chaiapp.core.tea.seconds
 import app.chaiapp.core.tea.volume
 import app.chaiapp.feature.form.Field
 import app.chaiapp.feature.form.FormState
@@ -169,11 +171,66 @@ class RepositoryTest {
         assertFalse(repository.photos.file(lost).exists())
     }
 
+    private fun brew(teaId: Long, rating: Int = 0, grams: Double = 5.0) =
+        Brew(teaId = teaId, at = now, vessel = Vessel.Gaiwan, volume = 100, grams = grams, seconds = listOf(10, 0, 15), rating = rating)
+
+    @Test
+    fun brewGoesToTheDiaryAndTakesGrams() = runBlocking {
+        val id = save(form())
+        repository.saveBrewSession("{}")
+        val after = repository.recordBrew(brew(id, rating = 4))!!
+        assertEquals(95.0, after.left, 0.0)
+        assertEquals(now, after.tea.lastBrewAt)
+        assertEquals(1 to 4, after.tea.ratingCount to after.tea.ratingSum)
+        assertNull("начатое чаепитие больше не ждёт", repository.brewSession())
+        val entry = repository.diary.first().single()
+        assertEquals(listOf(10, 0, 15), entry.brew.seconds)
+        assertEquals("Дянь Хун", entry.tea.name)
+        repository.recordBrew(brew(id, grams = 0.0))
+        assertEquals("вес не указан, остаток прежний", 95.0, repository.tea(id)!!.left, 0.0)
+        repository.recordBrew(brew(id, grams = 200.0))
+        assertEquals("больше, чем есть, не спишется", 0.0, repository.tea(id)!!.left, 0.0)
+        assertNull("чая нет, писать некуда", repository.recordBrew(brew(999)))
+    }
+
+    @Test
+    fun ratingCanComeLaterAndChange() = runBlocking {
+        val id = save(form())
+        repository.recordBrew(brew(id))
+        assertEquals(0, repository.tea(id)!!.tea.ratingCount)
+        val entry = repository.diary.first().single().brew.id
+        val old = repository.rateBrew(entry, 5, " Мёд ")!!
+        assertEquals(0, old.rating)
+        assertEquals("Мёд", repository.brew(entry)!!.note)
+        repository.rateBrew(entry, 3, "Мёд")
+        repository.tea(id)!!.tea.let { assertEquals(1 to 3, it.ratingCount to it.ratingSum) }
+        repository.rateBrew(entry, old.rating, old.note)
+        repository.tea(id)!!.tea.let { assertEquals("отмена вернула всё", 0 to 0, it.ratingCount to it.ratingSum) }
+    }
+
+    @Test
+    fun ownTimeIsRememberedPerVessel() = runBlocking {
+        val id = save(form())
+        val old = repository.tweakSeconds(id, Vessel.Gaiwan, Tweak.brew(2), 20)!!
+        assertNull(old.value)
+        assertEquals(20, repository.tea(id)!!.seconds(Tweak.brew(2)))
+        assertNull("то же время второй раз не новость", repository.tweakSeconds(id, Vessel.Gaiwan, Tweak.brew(2), 20))
+        assertNull("такого пролива в рецепте нет", repository.tweakSeconds(id, Vessel.Gaiwan, Tweak.brew(15), 20))
+        assertEquals(20.0, repository.tweakSeconds(id, Vessel.Gaiwan, Tweak.brew(2), 15)!!.value!!, 0.0)
+        assertTrue("совпало с рецептом, хранить нечего", repository.tea(id)!!.tweaks.isEmpty())
+        repository.tweakSeconds(id, Vessel.Western, Tweak.brew(0), 200)
+        assertEquals("гайвань о чайнике не знает", 10, repository.tea(id)!!.seconds(Tweak.brew(0)))
+        repository.restoreTweak(id, Vessel.Western, Tweak.brew(0), null)
+        assertTrue(repository.tea(id)!!.tweaks.isEmpty())
+    }
+
     @Test
     fun standFillsTheShelf() = runBlocking {
         repository.replaceAll(Samples.many(now), emptyList())
         assertEquals(15, repository.teas.first().size)
         repository.replaceAll(emptyList(), emptyList())
         assertEquals(0, repository.teas.first().size)
+        repository.replaceAll(Samples.teas(now), Samples.brews(now))
+        assertEquals(listOf("Шу «Мэнхай»", "Лун Цзин", "Те Гуань Инь", "Да Хун Пао"), repository.diary.first().map { it.tea.name })
     }
 }

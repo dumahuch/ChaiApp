@@ -14,6 +14,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.app.ServiceCompat
+import app.chaiapp.ChaiApplication
 import app.chaiapp.MainActivity
 import app.chaiapp.R
 import kotlinx.coroutines.CoroutineScope
@@ -35,19 +36,24 @@ class BrewTimerService : Service() {
     private var countdown: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var player: MediaPlayer? = null
+    private var lastStartId = 0
+    private var texts: RingTexts? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val seconds = intent?.getIntExtra(EXTRA_SECONDS, 0) ?: 0
-        if (intent?.action != ACTION_START || seconds !in 1..MAX_SECONDS) {
+        lastStartId = startId
+        if (intent?.action != ACTION_START) {
+            getSystemService(NotificationManager::class.java).cancel(ID_DONE)
             finish()
             BrewTimer.set(TimerState.Idle)
             return START_NOT_STICKY
         }
         createChannels()
-        val duration = seconds * 1000L
-        val endAt = SystemClock.elapsedRealtime() + duration
+        // Время вышло, пока служба запускалась: Android всё равно ждёт от неё уведомления, а звонок идёт сразу
+        val endAt = intent.getLongExtra(EXTRA_END_AT, 0)
+        val duration = (endAt - SystemClock.elapsedRealtime()).coerceIn(0, MAX_SECONDS * 1000L)
+        texts = RingTexts.from(intent)
         // ServiceCompat сам убирает тип, которого Android 12 и 13 ещё не знают
         ServiceCompat.startForeground(this, ID_RUNNING, running(duration), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         getSystemService(NotificationManager::class.java).cancel(ID_DONE)
@@ -75,7 +81,10 @@ class BrewTimerService : Service() {
         val late = SystemClock.elapsedRealtime() - endAt
         val screenOn = getSystemService(PowerManager::class.java).isInteractive
         BrewTimer.set(TimerState.Done(late, screenOn))
-        getSystemService(NotificationManager::class.java).notify(ID_DONE, done())
+        val brewing = (application as ChaiApplication).brewing
+        brewing.settle()
+        // Таймер и так перед глазами: уведомление поверх него только мешает
+        if (!brewing.visible) getSystemService(NotificationManager::class.java).notify(ID_DONE, done())
 
         val alarm = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
@@ -90,8 +99,10 @@ class BrewTimerService : Service() {
 
     private fun finish() {
         releaseResources()
+        countdown?.cancel()
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        // С номером: если следующий пролив уже запускают, служба останется жить, иначе Android уронит приложение
+        stopSelf(lastStartId)
     }
 
     private fun releaseResources() {
@@ -104,6 +115,7 @@ class BrewTimerService : Service() {
     override fun onDestroy() {
         scope.cancel()
         releaseResources()
+        active = false
         super.onDestroy()
     }
 
@@ -122,7 +134,8 @@ class BrewTimerService : Service() {
     private fun running(duration: Long): Notification =
         Notification.Builder(this, CHANNEL_RUNNING)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(getString(R.string.timer_running_title))
+            .setContentTitle(texts?.running ?: getString(R.string.timer_running_title))
+            .setContentText(texts?.tea)
             .setContentIntent(openApp())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -136,7 +149,8 @@ class BrewTimerService : Service() {
     private fun done(): Notification =
         Notification.Builder(this, CHANNEL_DONE)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(getString(R.string.timer_done_title))
+            .setContentTitle(texts?.done ?: getString(R.string.timer_done_title))
+            .setContentText(texts?.doneText)
             .setContentIntent(openApp())
             .setAutoCancel(true)
             .build()
@@ -144,13 +158,14 @@ class BrewTimerService : Service() {
     private fun openApp(): PendingIntent = PendingIntent.getActivity(
         this,
         0,
-        Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(MainActivity.OPEN_TIMER, texts != null),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
     companion object {
         private const val ACTION_START = "app.chaiapp.timer.START"
-        private const val EXTRA_SECONDS = "seconds"
+        private const val ACTION_STOP = "app.chaiapp.timer.STOP"
+        private const val EXTRA_END_AT = "endAt"
         private const val CHANNEL_RUNNING = "brew_running"
         private const val CHANNEL_DONE = "brew_done"
         private const val ID_RUNNING = 1
@@ -159,19 +174,59 @@ class BrewTimerService : Service() {
         private const val WAKE_MARGIN_MS = 15_000L
         const val MAX_SECONDS = 60 * 60
 
-        /** false: Android не дал запустить службу (например, приложение уже не на экране). */
-        fun start(context: Context, seconds: Int): Boolean = try {
-            context.startForegroundService(
-                Intent(context, BrewTimerService::class.java).setAction(ACTION_START).putExtra(EXTRA_SECONDS, seconds),
-            )
+        /** Служба запущена или запускается. */
+        private var active = false
+
+        /**
+         * [endAt]: когда звонить, по часам SystemClock.elapsedRealtime.
+         * false: Android не дал запустить службу (например, приложение уже не на экране).
+         */
+        fun start(context: Context, endAt: Long, texts: RingTexts? = null): Boolean = try {
+            val intent = Intent(context, BrewTimerService::class.java).setAction(ACTION_START).putExtra(EXTRA_END_AT, endAt)
+            texts?.into(intent)
+            context.startForegroundService(intent)
+            active = true
             true
-        } catch (e: IllegalStateException) {
+        } catch (_: IllegalStateException) {
             false
         }
 
+        /**
+         * Остановка идёт той же дорогой, что и запуск, и поэтому всегда приходит после него.
+         * Если убить службу до её первого уведомления, Android уронит приложение.
+         */
         fun stop(context: Context) {
-            context.stopService(Intent(context, BrewTimerService::class.java))
             BrewTimer.set(TimerState.Idle)
+            if (!active) return
+            val intent = Intent(context, BrewTimerService::class.java)
+            try {
+                context.startService(intent.setAction(ACTION_STOP))
+            } catch (_: IllegalStateException) {
+                context.stopService(intent)
+            }
+        }
+    }
+}
+
+/** Слова для уведомлений: пока чай настаивается и когда пора сливать. */
+class RingTexts(val running: String, val done: String, val tea: String, val doneText: String) {
+    fun into(intent: Intent) {
+        intent.putExtra(RUNNING, running).putExtra(DONE, done).putExtra(TEA, tea).putExtra(DONE_TEXT, doneText)
+    }
+
+    companion object {
+        private const val RUNNING = "running"
+        private const val DONE = "done"
+        private const val TEA = "tea"
+        private const val DONE_TEXT = "doneText"
+
+        fun from(intent: Intent): RingTexts? {
+            return RingTexts(
+                intent.getStringExtra(RUNNING) ?: return null,
+                intent.getStringExtra(DONE) ?: return null,
+                intent.getStringExtra(TEA) ?: return null,
+                intent.getStringExtra(DONE_TEXT) ?: return null,
+            )
         }
     }
 }

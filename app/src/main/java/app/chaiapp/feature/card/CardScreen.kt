@@ -127,11 +127,21 @@ class CardActions(
 private enum class CardSheet { Vessel, Volume, Grams, Pack, Delete }
 
 @Composable
-fun CardScreen(full: TeaFull, currency: String, photo: (String) -> File, now: Long, actions: CardActions) {
+fun CardScreen(
+    full: TeaFull,
+    currency: String,
+    photo: (String) -> File,
+    now: Long,
+    actions: CardActions,
+    /** Время, если этот чай сейчас заваривают. */
+    clock: (@Composable () -> String)? = null,
+    /** Открыть сразу шторку новой пачки: пришли из сообщения «чай кончается». */
+    addPack: Boolean = false,
+) {
     val tea = full.tea
     val tint = tea.type.colors.tint
     val low = isLowWindow()
-    var sheet by rememberSaveable { mutableStateOf<CardSheet?>(null) }
+    var sheet by rememberSaveable { mutableStateOf(if (addPack) CardSheet.Pack else null) }
     val scroll = rememberScrollState()
 
     Box(Modifier.fillMaxSize().paper(tint)) {
@@ -154,7 +164,8 @@ fun CardScreen(full: TeaFull, currency: String, photo: (String) -> File, now: Lo
                 },
             alignment = if (isWideWindow()) WideAlignment else Alignment.TopCenter,
         )
-        DockScreen(dock = { ChaiButton(stringResource(R.string.brew), actions.onBrew, DockButtonWidth, icon = R.drawable.ic_cup) }) { bottom ->
+        val brew = clock?.let { stringResource(R.string.to_timer_time, it()) } ?: stringResource(R.string.brew)
+        DockScreen(dock = { ChaiButton(brew, actions.onBrew, DockButtonWidth, icon = R.drawable.ic_cup) }) { bottom ->
             Column(
                 Modifier
                     .fillMaxSize()

@@ -1,6 +1,13 @@
 package app.chaiapp
 
+import android.Manifest
+import android.app.Activity
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.content.res.Resources
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -15,11 +22,14 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -27,25 +37,45 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import app.chaiapp.core.data.Brew
 import app.chaiapp.core.data.TeaFull
 import app.chaiapp.core.data.TeaStatus
+import app.chaiapp.core.tea.brewsLeft
+import app.chaiapp.core.tea.isLow
+import app.chaiapp.core.tea.left
 import app.chaiapp.core.ui.ChaiSheet
 import app.chaiapp.core.ui.LocalSnack
 import app.chaiapp.core.ui.SnackController
 import app.chaiapp.core.ui.SnackHost
 import app.chaiapp.core.ui.appLocale
+import app.chaiapp.core.ui.isLowWindow
 import app.chaiapp.core.ui.numberText
+import app.chaiapp.core.ui.secondsText
+import app.chaiapp.feature.brew.BrewNote
+import app.chaiapp.feature.brew.BrewOpening
+import app.chaiapp.feature.brew.BrewSession
+import app.chaiapp.feature.brew.Brewing
+import app.chaiapp.feature.brew.RingSheet
+import app.chaiapp.feature.brew.StepKind
+import app.chaiapp.feature.brew.TimerActions
+import app.chaiapp.feature.brew.TimerScreen
+import app.chaiapp.feature.brew.sessionText
 import app.chaiapp.feature.card.CardActions
 import app.chaiapp.feature.card.CardScreen
 import app.chaiapp.feature.card.CardViewModel
@@ -57,14 +87,22 @@ import app.chaiapp.feature.form.LeaveSheet
 import app.chaiapp.feature.home.HomeScreen
 import app.chaiapp.feature.home.HomeViewModel
 import app.chaiapp.feature.home.ShelfActions
+import app.chaiapp.feature.home.Tab
 import app.chaiapp.feature.probe.ProbeScreen
+import app.chaiapp.feature.rate.RateActions
+import app.chaiapp.feature.rate.RateScreen
+import app.chaiapp.feature.rate.RateViewModel
 import app.chaiapp.feature.stand.Samples
 import app.chaiapp.feature.stand.StandScreen
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private const val HOME = "home"
-private const val CARD = "card/{id}"
+private const val CARD = "card/{id}?pack={pack}"
 private const val FORM = "form?tea={tea}&draft={draft}"
+private const val TIMER = "timer"
+private const val RATE = "rate?brew={brew}"
 private const val STAND = "stand"
 private const val PROBE = "probe"
 
@@ -77,10 +115,36 @@ private fun NavHostController.close() {
     if (previousBackStackEntry != null) popBackStack()
 }
 
+/** Таймер в стопке экранов один: «назад» с него ведёт туда, где человек был до чая. */
+private fun NavHostController.toTimer() {
+    if (currentDestination?.route == TIMER) return
+    navigate(TIMER) {
+        popUpTo(TIMER) { inclusive = true }
+        launchSingleTop = true
+    }
+}
+
+/** На главный экран, сразу на нужную вкладку. */
+private fun NavHostController.toHome(tab: Tab) {
+    popBackStack(HOME, inclusive = false)
+    getBackStackEntry(HOME).savedStateHandle[TAB] = tab.name
+}
+
+/** [openTimer]: приложение открыли с уведомления таймера. */
 @Composable
-fun ChaiApp() {
+fun ChaiApp(openTimer: Boolean, onTimerOpened: () -> Unit) {
     val nav = rememberNavController()
     val snack = remember { SnackController() }
+    val brewing = brewing()
+    val route = nav.currentBackStackEntryAsState().value?.destination?.route
+    LaunchedEffect(openTimer) {
+        if (openTimer) {
+            brewing.ready.first { it }
+            if (brewing.session.value?.started == true && nav.currentDestination?.route != RATE) nav.toTimer()
+            onTimerOpened()
+        }
+    }
+    BrewNotes(brewing, nav, snack)
     CompositionLocalProvider(LocalSnack provides snack) {
         Box(Modifier.fillMaxSize()) {
             NavHost(
@@ -89,8 +153,10 @@ fun ChaiApp() {
                 enterTransition = { fadeIn(tween(MOVE_MS)) },
                 exitTransition = { fadeOut(tween(MOVE_MS)) },
             ) {
-                composable(HOME) { HomeRoute(nav) }
-                composable(CARD) { CardRoute(nav) }
+                composable(HOME) { HomeRoute(nav, it.savedStateHandle) }
+                composable(CARD, arguments = listOf(navArgument("pack") { nullable = true })) { CardRoute(nav, addPack = it.arguments?.getString("pack") != null) }
+                composable(TIMER) { TimerRoute(nav) }
+                composable(RATE, arguments = listOf(navArgument("brew") { nullable = true })) { RateRoute(nav) }
                 composable(
                     FORM,
                     arguments = listOf(navArgument("tea") { nullable = true }, navArgument("draft") { nullable = true }),
@@ -100,8 +166,67 @@ fun ChaiApp() {
                     composable(PROBE) { ProbeScreen(onBack = { nav.close() }) }
                 }
             }
-            SnackHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = SNACK_ABOVE))
+            SnackHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = snackAbove(route)))
         }
+    }
+}
+
+/** Сообщение не закрывает кнопки: на таймере и оценке их внизу две. */
+@Composable
+private fun snackAbove(route: String?): Dp = when {
+    isLowWindow() -> 76.dp
+    route == TIMER || route == RATE -> 168.dp
+    else -> 120.dp
+}
+
+@Composable
+private fun brewing(): Brewing = (LocalContext.current.applicationContext as ChaiApplication).brewing
+
+/** То, что таймер делает сам: запомнил время, записал забытое чаепитие. */
+@Composable
+private fun BrewNotes(brewing: Brewing, nav: NavHostController, snack: SnackController) {
+    val resources = LocalResources.current
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(brewing, resources, owner) {
+        // Сообщение ждёт, пока приложение снова на экране
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            brewing.notes.collect { note ->
+                when (note) {
+                    is BrewNote.Remembered -> {
+                        val time = resources.secondsText(note.step.seconds)
+                        val text = when (note.step.kind) {
+                            StepKind.Rinse -> resources.getString(R.string.remembered_rinse, time)
+                            StepKind.Rest -> resources.getString(R.string.remembered_rest, time)
+                            StepKind.Brew -> resources.getString(R.string.remembered_infusion, note.step.index + 1, time)
+                        }
+                        snack.show(text, resources.getString(R.string.undo)) {
+                            note.undo()
+                            snack.show(resources.getString(R.string.time_restored))
+                        }
+                    }
+                    is BrewNote.AutoSaved -> {
+                        if (nav.currentDestination?.route == TIMER) nav.toHome(Tab.Diary)
+                        snack.show(resources.getString(R.string.brew_auto_saved, note.teaName))
+                    }
+                    BrewNote.NoSound -> snack.show(resources.getString(R.string.timer_no_sound))
+                }
+            }
+        }
+    }
+}
+
+/** Начать чай. [fromShelf]: с круглой кнопки, тогда «назад» с таймера ведёт на карточку чая. */
+private suspend fun openBrew(id: Long, brewing: Brewing, nav: NavHostController, snack: SnackController, resources: Resources, fromShelf: Boolean = false) {
+    when (val opening = brewing.open(id)) {
+        BrewOpening.Ready -> {
+            if (fromShelf) nav.navigate("card/$id")
+            nav.toTimer()
+        }
+        BrewOpening.NoInfusions -> snack.show(resources.getString(R.string.brew_no_infusions), resources.getString(R.string.brew_fill_in)) { nav.open("form?tea=$id") }
+        is BrewOpening.Busy -> snack.show(
+            resources.getString(if (opening.running) R.string.brew_busy_running else R.string.brew_busy, opening.teaName),
+            resources.getString(R.string.to_timer),
+        ) { nav.toTimer() }
     }
 }
 
@@ -117,8 +242,15 @@ private fun rememberNow(): Long {
 }
 
 @Composable
-private fun HomeRoute(nav: NavHostController, model: HomeViewModel = viewModel(factory = HomeViewModel.Factory)) {
+private fun HomeRoute(nav: NavHostController, entry: SavedStateHandle, model: HomeViewModel = viewModel(factory = HomeViewModel.Factory)) {
     val ui by model.shelf.collectAsStateWithLifecycle()
+    val brews by model.brews.collectAsStateWithLifecycle()
+    val tab by entry.getStateFlow(TAB, Tab.Teas.name).collectAsStateWithLifecycle()
+    val brewing = brewing()
+    val session by brewing.session.collectAsStateWithLifecycle()
+    val snack = LocalSnack.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
     HomeScreen(
         ui, model.typed, model.repository.photos::file, rememberNow(),
         ShelfActions(
@@ -128,13 +260,20 @@ private fun HomeRoute(nav: NavHostController, model: HomeViewModel = viewModel(f
             onFilter = model::setFilter,
             onQuery = model::setQuery,
             onSort = model::setSort,
+            onBrew = { scope.launch { openBrew(it, brewing, nav, snack, resources, fromShelf = true) } },
+            onTimer = { nav.toTimer() },
+            onEntry = { nav.open("rate?brew=$it") },
             onStand = if (BuildConfig.DEBUG) ({ nav.open(STAND) }) else null,
         ),
+        tab = Tab.valueOf(tab),
+        onTab = { entry[TAB] = it.name },
+        brews = brews,
+        clock = session?.takeIf { it.started }?.let { { sessionText(it, brewing.clock::elapsed) } },
     )
 }
 
 @Composable
-private fun CardRoute(nav: NavHostController, model: CardViewModel = viewModel(factory = CardViewModel.Factory)) {
+private fun CardRoute(nav: NavHostController, addPack: Boolean, model: CardViewModel = viewModel(factory = CardViewModel.Factory)) {
     val ui by model.ui.collectAsStateWithLifecycle()
     val snack = LocalSnack.current
     val resources = LocalResources.current
@@ -147,10 +286,13 @@ private fun CardRoute(nav: NavHostController, model: CardViewModel = viewModel(f
     }
     val full = last ?: return
     val undo = resources.getString(R.string.undo)
+    val brewing = brewing()
+    val session by brewing.session.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
     CardScreen(
         full, ui.currency, model::photo, rememberNow(),
         CardActions(
-            onBrew = { snack.show(resources.getString(R.string.timer_later)) },
+            onBrew = { scope.launch { openBrew(full.tea.id, brewing, nav, snack, resources) } },
             onEdit = { nav.open("form?tea=${full.tea.id}") },
             onVessel = model::setVessel,
             onStepVolume = model::stepVolume,
@@ -185,7 +327,144 @@ private fun CardRoute(nav: NavHostController, model: CardViewModel = viewModel(f
                 snack.show(resources.getString(R.string.deleted, full.tea.name))
             },
         ),
+        clock = session?.takeIf { it.started && it.teaId == full.tea.id }?.let { { sessionText(it, brewing.clock::elapsed) } },
+        addPack = addPack,
     )
+}
+
+@Composable
+private fun TimerRoute(nav: NavHostController) {
+    val context = LocalContext.current
+    val app = context.applicationContext as ChaiApplication
+    val brewing = app.brewing
+    val snack = LocalSnack.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    val ready by brewing.ready.collectAsStateWithLifecycle()
+    val session by brewing.session.collectAsStateWithLifecycle()
+    // Уходящий экран дотаивает с последним содержимым
+    var last by remember { mutableStateOf<BrewSession?>(null) }
+    session?.let { last = it }
+    var asking by rememberSaveable { mutableStateOf(false) }
+    val teaId = last?.teaId
+    val tea by remember(teaId) { teaId?.let(app.repository::watchTea) ?: emptyFlow() }.collectAsStateWithLifecycle(null)
+
+    LaunchedEffect(ready, session == null) {
+        // Чаепития уже нет: например, оно само ушло в дневник
+        if (ready && session == null && nav.currentDestination?.route == TIMER) nav.close()
+    }
+    val latest by rememberUpdatedState(session)
+    DisposableEffect(Unit) { onDispose { if ((context as? Activity)?.isChangingConfigurations != true) brewing.leave(latest) } }
+
+    // Таймер идёт и при отказе: звук и отсчёт на экране от уведомлений не зависят
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { brewing.start() }
+    val shown = last ?: return
+    val full = tea ?: return
+    TimerScreen(
+        shown, full.tea, brewing.clock::elapsed,
+        TimerActions(
+            onStart = {
+                scope.launch {
+                    val open = context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
+                    if (open || app.repository.ringAsked()) brewing.start() else asking = true
+                }
+            },
+            onPause = brewing::pause,
+            onAdvance = brewing::advance,
+            onAdjust = brewing::adjust,
+            onSkip = {
+                brewing.skip()?.let { (index, seconds) ->
+                    snack.show(resources.getString(R.string.infusion_logged, index + 1, resources.secondsText(seconds)))
+                }
+            },
+            onAnother = brewing::another,
+            onFinish = {
+                if (brewing.finish()) {
+                    nav.navigate("rate") { popUpTo(TIMER) { inclusive = true } }
+                } else {
+                    snack.show(resources.getString(R.string.brew_nothing))
+                }
+            },
+        ),
+    )
+    if (asking) {
+        val answered = {
+            asking = false
+            app.background.launch { app.repository.setRingAsked() }
+        }
+        ChaiSheet({ asking = false }) {
+            RingSheet(
+                onAllow = {
+                    answered()
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        // До Android 13 спросить нельзя, уведомления включают только в настройках телефона
+                        context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                    }
+                },
+                onSkip = {
+                    answered()
+                    brewing.start()
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun RateRoute(nav: NavHostController, model: RateViewModel = viewModel(factory = RateViewModel.Factory)) {
+    val brewing = brewing()
+    val snack = LocalSnack.current
+    val resources = LocalResources.current
+    LaunchedEffect(model.gone) { if (model.gone) nav.close() }
+    val subject = model.subject ?: return
+    val isNew = subject.old == null
+    if (isNew) {
+        DisposableEffect(Unit) {
+            brewing.rating = true
+            onDispose { brewing.rating = false }
+        }
+    }
+    val brewMore = { nav.navigate(TIMER) { popUpTo(RATE) { inclusive = true } } }
+    val saveEdit = {
+        val undo = model.saveEdit()
+        nav.close()
+        snack.show(resources.getString(R.string.saved), resources.getString(R.string.undo), undo)
+    }
+    // «Назад» ничего не теряет: новое чаепитие возвращается к таймеру, правка записи сохраняется
+    BackHandler(isNew || model.changed) { if (isNew) brewMore() else saveEdit() }
+    val record = { withRating: Boolean ->
+        model.record(withRating) { full ->
+            nav.toHome(Tab.Diary)
+            val done = resources.getString(if (withRating) R.string.brew_saved else R.string.brew_saved_unrated)
+            if (full.isLow && full.tea.status != TeaStatus.Gone) {
+                snack.show(resources.lowText(full), resources.getString(R.string.pack_new)) { nav.open("card/${full.tea.id}?pack=1") }
+            } else {
+                snack.show(done)
+            }
+        }
+    }
+    RateScreen(
+        subject, model.rating, model.note, model.canSave,
+        RateActions(
+            onRating = model::setStars,
+            onNote = model::setText,
+            onSave = { if (isNew) record(true) else saveEdit() },
+            onLater = { record(false) },
+            onBrewMore = brewMore,
+        ),
+    )
+}
+
+/** «Лун Цзин»: осталось на 3 заварки. */
+private fun Resources.lowText(full: TeaFull): String {
+    val brews = full.brewsLeft ?: 0
+    return when {
+        full.left <= 0 -> getString(R.string.low_none, full.tea.name)
+        brews < 1 -> getString(R.string.low_not_enough, full.tea.name)
+        else -> getQuantityString(R.plurals.low_brews, brews, full.tea.name, brews)
+    }
 }
 
 @Composable
@@ -261,13 +540,14 @@ private fun StandRoute(nav: NavHostController) {
     val app = LocalContext.current.applicationContext as ChaiApplication
     val snack = LocalSnack.current
     val done = stringResource(R.string.stand_done)
-    fun replace(teas: List<TeaFull>) {
-        app.background.launch { app.repository.replaceAll(teas, emptyList()) }
+    fun replace(teas: List<TeaFull>, brews: List<Pair<Int, Brew>> = emptyList()) {
+        app.brewing.drop()
+        app.background.launch { app.repository.replaceAll(teas, brews) }
         nav.close()
         snack.show(done)
     }
     StandScreen(
-        onFill = { replace(Samples.teas(System.currentTimeMillis())) },
+        onFill = { System.currentTimeMillis().let { replace(Samples.teas(it), Samples.brews(it)) } },
         onMany = { replace(Samples.many(System.currentTimeMillis())) },
         onClear = { replace(emptyList()) },
         onProbes = { nav.open(PROBE) },
@@ -275,4 +555,4 @@ private fun StandRoute(nav: NavHostController) {
 }
 
 private const val MOVE_MS = 250
-private val SNACK_ABOVE = 120.dp
+private const val TAB = "tab"

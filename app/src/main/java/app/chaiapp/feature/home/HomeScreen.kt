@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -56,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.chaiapp.R
+import app.chaiapp.core.data.BrewFull
 import app.chaiapp.core.data.SortOrder
 import app.chaiapp.core.data.TeaFull
 import app.chaiapp.core.data.TeaStatus
@@ -94,6 +97,7 @@ import app.chaiapp.core.ui.isWideWindow
 import app.chaiapp.core.ui.label
 import app.chaiapp.core.ui.paper
 import app.chaiapp.core.ui.ratingText
+import app.chaiapp.feature.diary.diaryRows
 import java.io.File
 
 enum class Tab { Teas, Diary }
@@ -106,33 +110,49 @@ class ShelfActions(
     val onFilter: (ShelfFilter) -> Unit = {},
     val onQuery: (String) -> Unit = {},
     val onSort: (SortOrder) -> Unit = {},
+    /** Заварить этот чай сразу, минуя карточку. */
+    val onBrew: (Long) -> Unit = {},
+    val onTimer: () -> Unit = {},
+    /** Открыть запись дневника. */
+    val onEntry: (Long) -> Unit = {},
     val onStand: (() -> Unit)? = null,
 )
 
 private enum class HomeSheet { Sort, Quick }
 
 @Composable
-fun HomeScreen(ui: ShelfUi, typed: String, photo: (String) -> File, now: Long, actions: ShelfActions, startTab: Tab = Tab.Teas) {
-    var tab by rememberSaveable { mutableStateOf(startTab) }
+fun HomeScreen(
+    ui: ShelfUi,
+    typed: String,
+    photo: (String) -> File,
+    now: Long,
+    actions: ShelfActions,
+    tab: Tab,
+    onTab: (Tab) -> Unit,
+    /** Null: дневник ещё читается. */
+    brews: List<BrewFull>?,
+    /** Время идущего чаепития для круглой кнопки. Null: сейчас ничего не заваривают. */
+    clock: (@Composable () -> String)? = null,
+) {
     var sheet by rememberSaveable { mutableStateOf<HomeSheet?>(null) }
-    BackHandler(tab == Tab.Diary) { tab = Tab.Teas }
+    BackHandler(tab == Tab.Diary) { onTab(Tab.Teas) }
 
-    val teas = NavItem(stringResource(R.string.tab_teas), R.drawable.ic_leaf, tab == Tab.Teas) { tab = Tab.Teas }
-    val diary = NavItem(stringResource(R.string.tab_diary), R.drawable.ic_diary, tab == Tab.Diary) { tab = Tab.Diary }
-    val go = stringResource(R.string.brew)
-    val openQuick = { sheet = HomeSheet.Quick }
+    val teas = NavItem(stringResource(R.string.tab_teas), R.drawable.ic_leaf, tab == Tab.Teas) { onTab(Tab.Teas) }
+    val diary = NavItem(stringResource(R.string.tab_diary), R.drawable.ic_diary, tab == Tab.Diary) { onTab(Tab.Diary) }
+    val go = stringResource(if (clock == null) R.string.brew else R.string.to_timer)
+    val onGo = if (clock == null) ({ sheet = HomeSheet.Quick }) else actions.onTimer
 
     val body: @Composable (Modifier, Dp) -> Unit = { modifier, bottom ->
         Box(modifier) {
             when (tab) {
                 Tab.Teas -> Shelf(ui, typed, photo, now, bottom, actions, onSort = { sheet = HomeSheet.Sort })
-                Tab.Diary -> DiaryEmpty(ui, bottom, actions)
+                Tab.Diary -> if (brews.isNullOrEmpty()) DiaryEmpty(ui, brews == null, bottom, actions) else Diary(brews, photo, now, bottom, actions)
             }
         }
     }
     if (isWideWindow()) {
         Row(Modifier.fillMaxSize().paper()) {
-            ChaiNavRail(teas, diary, go, openQuick)
+            ChaiNavRail(teas, diary, go, onGo, clock = clock)
             body(Modifier.weight(1f).fillMaxHeight(), WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + ChaiSpace.s8)
         }
     } else {
@@ -140,7 +160,7 @@ fun HomeScreen(ui: ShelfUi, typed: String, photo: (String) -> File, now: Long, a
             // Список уходит под панель, поэтому снизу у него запас на её высоту
             val bars = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             body(Modifier.fillMaxSize(), bars + ChaiSize.navBar + 56.dp)
-            ChaiNavBar(teas, diary, go, openQuick, Modifier.align(Alignment.BottomCenter))
+            ChaiNavBar(teas, diary, go, onGo, Modifier.align(Alignment.BottomCenter), clock)
         }
     }
 
@@ -157,11 +177,11 @@ fun HomeScreen(ui: ShelfUi, typed: String, photo: (String) -> File, now: Long, a
                 ui.recent,
                 onTea = {
                     close()
-                    actions.onTea(it)
+                    actions.onBrew(it)
                 },
                 onAll = {
                     close()
-                    tab = Tab.Teas
+                    onTab(Tab.Teas)
                     actions.onFilter(ShelfFilter.All)
                 },
                 onAdd = {
@@ -312,10 +332,7 @@ private fun TeaCard(full: TeaFull, photo: (String) -> File, now: Long, markArchi
 
 @Composable
 private fun DraftCard(draft: DraftItem, photo: (String) -> File, onClick: () -> Unit) {
-    ChaiCard(
-        Modifier.clip(ChaiShape.card).clickable(role = Role.Button, onClick = onClick),
-        padding = PaddingValues(horizontal = ChaiSpace.s4, vertical = ChaiSpace.s3),
-    ) {
+    ChaiCard(padding = PaddingValues(horizontal = ChaiSpace.s4, vertical = ChaiSpace.s3), onClick = onClick) {
         SplitRow(
             leftMin = 180.dp,
             left = {
@@ -353,14 +370,36 @@ private fun NothingHere(ui: ShelfUi, archive: Boolean) {
     )
 }
 
-/** Дневник появится в части 2.3; пока записей нет, экран такой же, каким останется. */
+/** Записи дневника. Неделя, жаба, история и сама запись целиком придут в части 2.3. */
 @Composable
-private fun DiaryEmpty(ui: ShelfUi, bottom: Dp, actions: ShelfActions) {
+private fun Diary(brews: List<BrewFull>, photo: (String) -> File, now: Long, bottom: Dp, actions: ShelfActions) {
+    LazyColumn(
+        Modifier.fillMaxSize().padding(sidePadding()),
+        contentPadding = PaddingValues(
+            start = ChaiSpace.s4,
+            end = ChaiSpace.s4,
+            top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
+            bottom = bottom,
+        ),
+        verticalArrangement = Arrangement.spacedBy(ChaiSpace.s3),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        item("title") { DiaryTitle(actions, Modifier.widthIn(max = ChaiSize.contentMax)) }
+        diaryRows(brews, now, photo, actions.onEntry)
+    }
+}
+
+@Composable
+private fun DiaryTitle(actions: ShelfActions, modifier: Modifier = Modifier) = ScreenTitle(stringResource(R.string.title_diary), modifier) {
+    actions.onStand?.let { ChaiIconButton(R.drawable.ic_settings, stringResource(R.string.stand_title), it) }
+}
+
+@Composable
+private fun DiaryEmpty(ui: ShelfUi, loading: Boolean, bottom: Dp, actions: ShelfActions) {
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Column(Modifier.fillMaxSize().padding(sidePadding()).verticalScroll(rememberScrollState()).padding(top = top, bottom = bottom)) {
-        ScreenTitle(stringResource(R.string.title_diary), Modifier.padding(horizontal = ChaiSpace.s4)) {
-            actions.onStand?.let { ChaiIconButton(R.drawable.ic_settings, stringResource(R.string.stand_title), it) }
-        }
+        DiaryTitle(actions, Modifier.padding(horizontal = ChaiSpace.s4))
+        if (loading) return@Column
         EmptyState(
             stringResource(R.string.diary_empty),
             stringResource(R.string.diary_empty_text),

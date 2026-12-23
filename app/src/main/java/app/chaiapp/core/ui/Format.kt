@@ -36,11 +36,32 @@ fun numberText(value: Double, digits: Int = 2): String = numberText(value, andro
 fun gramsText(value: Double): String = stringResource(R.string.grams, numberText(value))
 
 @Composable
-fun secondsText(seconds: Int): String = when {
-    seconds < 60 -> stringResource(R.string.seconds, seconds)
-    seconds % 60 == 0 -> stringResource(R.string.minutes, seconds / 60)
-    else -> stringResource(R.string.minutes_seconds, seconds / 60, seconds % 60)
+fun secondsText(seconds: Int): String = androidx.compose.ui.platform.LocalResources.current.secondsText(seconds)
+
+fun Resources.secondsText(seconds: Int): String = when {
+    seconds < 60 -> getString(R.string.seconds, seconds)
+    seconds % 60 == 0 -> getString(R.string.minutes, seconds / 60)
+    else -> getString(R.string.minutes_seconds, seconds / 60, seconds % 60)
 }
+
+/** Отсчёт: 0:25, 12:05. */
+fun clockText(seconds: Int): String = "%d:%02d".format(Locale.ROOT, seconds / 60, seconds % 60)
+
+/** Слово под пиалами. */
+@get:StringRes
+val Int.ratingWord: Int
+    get() = when (this) {
+        1 -> R.string.rating_1
+        2 -> R.string.rating_2
+        3 -> R.string.rating_3
+        4 -> R.string.rating_4
+        else -> R.string.rating_5
+    }
+
+/** «Гайвань 100 мл». */
+@Composable
+fun vesselText(vessel: Vessel, volume: Int): String =
+    stringResource(R.string.vessel_and_volume, stringResource(vessel.label), stringResource(R.string.millilitres, volume))
 
 @Composable
 fun waterText(tea: Tea): String =

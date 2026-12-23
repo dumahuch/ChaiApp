@@ -142,7 +142,7 @@ private fun TimerCard(timer: TimerState) {
 
     fun start(seconds: Int) {
         notificationsOff = !context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
-        failed = !BrewTimerService.start(context, seconds)
+        failed = !BrewTimerService.start(context, SystemClock.elapsedRealtime() + seconds * 1000L)
     }
 
     // Таймер запускается и при отказе: звук важнее уведомления

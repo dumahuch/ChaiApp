@@ -15,8 +15,20 @@ import app.chaiapp.core.ai.AiError
 import app.chaiapp.core.ai.AiResult
 import app.chaiapp.core.theme.ChaiColors
 import app.chaiapp.core.theme.ChaiTheme
-import app.chaiapp.feature.brew.TimerState
+import app.chaiapp.core.data.Brew
+import app.chaiapp.core.data.BrewFull
 import app.chaiapp.core.data.Draft
+import app.chaiapp.feature.brew.BrewClock
+import app.chaiapp.feature.brew.BrewSession
+import app.chaiapp.feature.brew.Phase
+import app.chaiapp.feature.brew.RingSheet
+import app.chaiapp.feature.brew.StepKind
+import app.chaiapp.feature.brew.TimerActions
+import app.chaiapp.feature.brew.TimerScreen
+import app.chaiapp.feature.brew.TimerState
+import app.chaiapp.feature.rate.RateActions
+import app.chaiapp.feature.rate.RateScreen
+import app.chaiapp.feature.rate.RateSubject
 import app.chaiapp.core.data.SortOrder
 import app.chaiapp.core.data.TeaFull
 import app.chaiapp.core.data.Tweak
@@ -110,10 +122,11 @@ abstract class Shots {
         buildShelf(teas, drafts, SortOrder.Recent, filter, query, Locale.forLanguageTag("ru")) { it.name }
 
     @Composable
-    protected fun Home(ui: ShelfUi, tab: Tab = Tab.Teas) = HomeScreen(ui, ui.query, { File(it) }, now, ShelfActions(onStand = {}), tab)
+    protected fun Home(ui: ShelfUi, tab: Tab = Tab.Teas, brews: List<BrewFull> = emptyList(), clock: String? = null) =
+        HomeScreen(ui, ui.query, { File(it) }, now, ShelfActions(onStand = {}), tab, {}, brews, clock?.let { { it } })
 
     @Composable
-    protected fun Card(full: TeaFull) = CardScreen(full, "€", { File(it) }, now, CardActions())
+    protected fun Card(full: TeaFull, clock: String? = null) = CardScreen(full, "€", { File(it) }, now, CardActions(), clock?.let { { it } })
 
     @Composable
     protected fun Form(form: FormState) = FormScreen(form, "€", { File(it) }, false, null, {}, FormActions())
@@ -151,6 +164,72 @@ class ShelfShots : Shots() {
 
     @Test
     fun diaryEmpty() = shoot("diary-empty", english = false) { Home(shelf(Samples.teas(now)), Tab.Diary) }
+}
+
+class TimerShots : Shots() {
+    /** Часы стоят: на снимке всегда одно и то же мгновение. */
+    private val clock = object : BrewClock() {
+        override fun elapsed() = 1_000_000L
+        override fun wall() = now
+    }
+    private val teas = Samples.teas(now)
+
+    /** Дойти до шага [at] и остановиться, когда прошла [part] его времени. */
+    private fun session(full: TeaFull, at: Int, part: Float = 0f, phase: Phase = Phase.Running): BrewSession {
+        val opened = BrewSession.of(full, clock)!!
+        val total = opened.steps[at].seconds * 1000L
+        val left = if (phase == Phase.Done) 0 else (total * (1 - part)).toLong()
+        val log = opened.steps.take(at).filter { it.kind == StepKind.Brew }.associate { it.index to it.seconds }
+        return opened.copy(at = at, phase = phase, total = total, left = left, endAt = clock.elapsed() + left, log = log)
+    }
+
+    @Composable
+    private fun Timer(full: TeaFull, session: BrewSession) = TimerScreen(session, full.tea, clock::elapsed, TimerActions())
+
+    @Test
+    fun timer() = shoot("timer") { Timer(teas[0], session(teas[0], 4, 0.6f)) }
+
+    @Test
+    fun timerDone() = shoot("timer-done", english = false, on = setOf("phone", "narrow")) { Timer(teas[3], session(teas[3], 2, phase = Phase.Done)) }
+
+    @Test
+    fun timerLast() = shoot("timer-last", english = false, on = setOf("phone", "wide")) { Timer(teas[1], session(teas[1], 1, phase = Phase.Done)) }
+
+    @Test
+    fun timerStart() = shoot("timer-start", english = false, on = setOf("phone")) { Timer(teas[5], session(teas[5], 0, phase = Phase.Waiting)) }
+
+    @Test
+    fun timerRest() = shoot("timer-rest") { Timer(teas[0], session(teas[0], 1, 0.55f)) }
+
+    @Test
+    fun timerLongNumbers() = shoot("timer-long", english = false, on = setOf("phone", "narrow")) {
+        Timer(teas[1], session(teas[1], 0).let { it.copy(total = 1_200_000, left = 754_000, endAt = clock.elapsed() + 754_000) })
+    }
+}
+
+class DiaryShots : Shots() {
+    private val teas = Samples.teas(now)
+
+    private fun subject(old: Brew? = null) = RateSubject("Шу «Мэнхай»", TeaType.Shu, 6.0, Vessel.Gaiwan, 100, 7, old)
+
+    @Test
+    fun rate() = shoot("rate") { RateScreen(subject(), 0, "", false, RateActions()) }
+
+    @Test
+    fun rateChosen() = shoot("rate-chosen", english = false, on = setOf("phone", "wide")) {
+        RateScreen(subject(Samples.brews(now)[0].second), 4, "Густой, какао с третьего пролива", true, RateActions())
+    }
+
+    @Test
+    fun diary() = shoot("diary") {
+        Home(shelf(teas), Tab.Diary, Samples.brews(now).mapIndexed { i, (tea, brew) -> BrewFull(brew.copy(id = i + 1L), teas[tea].tea) }, clock = "0:12")
+    }
+
+    @Test
+    fun cardWhileBrewing() = shoot("card-brewing", english = false, on = setOf("phone", "narrow")) { Card(teas[0], "0:12") }
+
+    @Test
+    fun sheetRing() = shoot("sheet-ring", on = setOf("phone", "narrow", "wide")) { Sheet { RingSheet({}, {}) } }
 }
 
 class CardShots : Shots() {

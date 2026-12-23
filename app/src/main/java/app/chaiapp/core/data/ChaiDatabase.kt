@@ -12,6 +12,7 @@ import androidx.room3.Transaction
 import androidx.room3.Update
 import androidx.room3.Upsert
 import androidx.sqlite.driver.AndroidSQLiteDriver
+import app.chaiapp.core.tea.Vessel
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -50,13 +51,23 @@ interface TeaDao {
     suspend fun deleteTweaks(teaId: Long)
 
     @Query("DELETE FROM tweak WHERE teaId = :teaId AND vessel = :vessel AND step = :step")
-    suspend fun deleteTweak(teaId: Long, vessel: app.chaiapp.core.tea.Vessel, step: String)
+    suspend fun deleteTweak(teaId: Long, vessel: Vessel, step: String)
 
     @Query("SELECT * FROM brew WHERE teaId = :teaId ORDER BY at DESC")
     fun brews(teaId: Long): Flow<List<Brew>>
 
+    @Transaction
+    @Query("SELECT * FROM brew ORDER BY at DESC, id DESC")
+    fun diary(): Flow<List<BrewFull>>
+
+    @Query("SELECT * FROM brew WHERE id = :id")
+    suspend fun brew(id: Long): Brew?
+
     @Insert
     suspend fun insertBrew(brew: Brew): Long
+
+    @Update
+    suspend fun updateBrew(brew: Brew)
 
     @Query("SELECT * FROM draft ORDER BY savedAt DESC")
     fun drafts(): Flow<List<Draft>>
@@ -73,8 +84,14 @@ interface TeaDao {
     @Query("SELECT value FROM setting WHERE name = :name")
     fun setting(name: String): Flow<String?>
 
+    @Query("SELECT value FROM setting WHERE name = :name")
+    suspend fun settingNow(name: String): String?
+
     @Upsert
     suspend fun putSetting(setting: Setting)
+
+    @Query("DELETE FROM setting WHERE name = :name")
+    suspend fun deleteSetting(name: String)
 
     @Query("SELECT photo FROM tea WHERE photo IS NOT NULL")
     suspend fun photos(): List<String>

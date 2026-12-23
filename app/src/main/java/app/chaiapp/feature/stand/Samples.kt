@@ -1,5 +1,6 @@
 package app.chaiapp.feature.stand
 
+import app.chaiapp.core.data.Brew
 import app.chaiapp.core.data.Pack
 import app.chaiapp.core.data.Tea
 import app.chaiapp.core.data.TeaFull
@@ -9,7 +10,8 @@ import app.chaiapp.core.tea.Vessel
 
 /** Примеры чаёв для стенда и снимков. В настоящее приложение не попадают. */
 object Samples {
-    private const val DAY = 24 * 60 * 60 * 1000L
+    private const val HOUR = 60 * 60 * 1000L
+    private const val DAY = 24 * HOUR
 
     private fun tea(
         id: Long, now: Long, type: TeaType, name: String, region: String, processing: String, best: String,
@@ -66,6 +68,14 @@ object Samples {
             8, now, TeaType.Gaba, "Алишань Габа", "Алишань, Тайвань", "", "", listOf("Ягоды"), 19, 4, 15,
             listOf(pack(50.0, 0.0, 12.0, "Зима 2025", "")), status = TeaStatus.Archive,
         ),
+    )
+
+    /** Записи дневника: номер чая в списке [teas] и само чаепитие. */
+    fun brews(now: Long): List<Pair<Int, Brew>> = listOf(
+        0 to Brew(teaId = 1, at = now - 2 * HOUR, vessel = Vessel.Yixing, volume = 120, grams = 7.0, seconds = listOf(10, 10, 15, 20, 25), rating = 5, note = "Густой, какао с третьего пролива"),
+        1 to Brew(teaId = 2, at = now - DAY, vessel = Vessel.Western, volume = 400, grams = 3.0, seconds = listOf(120), rating = 0, note = "Перелито в термос"),
+        2 to Brew(teaId = 3, at = now - DAY - 3 * HOUR, vessel = Vessel.Gaiwan, volume = 100, grams = 6.0, seconds = listOf(15, 15, 0, 25, 35, 45), rating = 4),
+        4 to Brew(teaId = 5, at = now - 4 * DAY, vessel = Vessel.Gaiwan, volume = 100, grams = 6.0, seconds = listOf(10, 15), rating = 0, auto = true),
     )
 
     /** Много чаёв: появляется поиск, проверяются длинные имена и пустые карточки. */

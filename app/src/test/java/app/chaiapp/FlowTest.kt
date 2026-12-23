@@ -1,5 +1,7 @@
 package app.chaiapp
 
+import android.app.NotificationManager
+import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -17,11 +19,13 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.espresso.Espresso
+import java.time.Duration
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -94,6 +98,105 @@ class FlowTest {
         waitFor("Все чаи в архиве")
         tap("Отменить")
         waitFor("Лао Ча Тоу")
+    }
+
+    /** Время идёт и для часов телефона, и для экрана. */
+    private fun pass(seconds: Long) {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
+        rule.mainClock.advanceTimeBy(1_000)
+    }
+
+    @Test
+    fun brewRateAndFindItInTheDiary() {
+        shadowOf(rule.activity.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
+        startForm("Лао Ча Тоу")
+        field("Упаковка, г").performScrollTo().performTextInput("20")
+        tap("Добавить в коллекцию")
+        waitFor("Осталось 20 г из 20")
+        tap("Заварить")
+
+        // Открыли и передумали: ничего не начато
+        waitFor("Промывка")
+        Espresso.pressBack()
+        waitFor("Осталось 20 г из 20")
+        tap("Заварить")
+
+        // Уведомления закрыты: петушок спрашивает один раз
+        tap("Старт")
+        waitFor("Таймер не докричится")
+        tap("Заварить так")
+        waitFor("Пауза")
+        pass(6)
+        tap("Дать листу отдохнуть")
+        waitFor("Лист отдыхает")
+        pass(31)
+        tap("Вода налита, старт")
+
+        // Своё время первого пролива запоминается, отмена его возвращает
+        waitFor("Пролив 1 из 9")
+        tap("+ 5 с")
+        pass(16)
+        waitFor("Запомнено: 1-й пролив 15 с")
+        tap("Отменить")
+        waitFor("Время осталось прежним")
+
+        // Ушли к полке: круглая кнопка помнит про чай
+        Espresso.pressBack()
+        waitFor("К таймеру, Готов")
+        tap("К таймеру, Готов")
+        tap("Вода налита, старт")
+        waitFor("Пролив 2 из 9")
+        pass(4)
+        tap("Пропустить")
+        waitFor("2-й пролив записан: 4 с")
+        tap("Старт")
+        waitFor("Пролив 3 из 9")
+        tap("Закончить")
+
+        // «Ещё завариваю» и обратно
+        waitFor("Как тебе чай?")
+        rule.onNodeWithText("Сохранить в дневник").assertIsNotEnabled()
+        Espresso.pressBack()
+        waitFor("Пролив 3 из 9")
+        tap("Закончить")
+        waitFor("Как тебе чай?")
+        field("Заметка").performScrollTo().performTextInput("Какао")
+        rule.onNodeWithContentDescription("4 из 5, вкусно").performScrollTo().performClick()
+        waitFor("Вкусно")
+        rule.onNodeWithText("Сохранить в дневник").assertIsEnabled().performClick()
+
+        // Из двадцати граммов ушло шесть: хватит на две заварки
+        waitFor("«Лао Ча Тоу»: осталось на 2 заварки")
+        waitFor("Какао")
+        rule.onNodeWithContentDescription("4 из 5, вкусно").assertIsDisplayed()
+        tap("Новая пачка")
+        waitFor("Добавить к остатку")
+    }
+
+    @Test
+    fun unratedBrewCanBeRatedLater() {
+        startForm("Термос")
+        tap("Добавить в коллекцию")
+        waitFor("Чай добавлен в коллекцию")
+        tap("Заварить")
+        repeat(2) { tap("Пропустить") }
+        tap("Старт")
+        pass(11)
+        // Приложение пересоздали посреди чаепития
+        rule.activityRule.scenario.recreate()
+        waitFor("Готово, сливай")
+        tap("Закончить")
+        tap("Оценить позже")
+        waitFor("Записано. Оценить можно в дневнике")
+        tap("Оценить")
+        waitFor("Оценка")
+        rule.onNodeWithContentDescription("5 из 5, отлично").performClick()
+        waitFor("Отлично")
+        // «Назад» правку не теряет
+        Espresso.pressBack()
+        waitFor("Сохранено")
+        waitGone("Оценить")
+        rule.onNodeWithContentDescription("5 из 5, отлично").assertIsDisplayed()
     }
 
     @Test

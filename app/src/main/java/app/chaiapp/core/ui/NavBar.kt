@@ -1,6 +1,12 @@
 package app.chaiapp.core.ui
 
+import android.animation.ValueAnimator
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,37 +31,52 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import app.chaiapp.R
 import app.chaiapp.core.theme.ChaiColors
 import app.chaiapp.core.theme.ChaiShape
 import app.chaiapp.core.theme.ChaiSize
 import app.chaiapp.core.theme.ChaiSpace
 import app.chaiapp.core.theme.ChaiType
 import app.chaiapp.core.theme.floatShadow
+import kotlin.math.PI
+import kotlin.math.sin
 
 class NavItem(val label: String, @param:DrawableRes val icon: Int, val selected: Boolean, val onClick: () -> Unit)
 
 /** Крупный шрифт или узкий экран: подписи не помещаются, остаются значки. */
 private const val LABELS_MAX_FONT_SCALE = 1.5f
 
-/** Нижняя панель с вырезом и круглой кнопкой посередине. */
+/** Нижняя панель с вырезом и круглой кнопкой посередине. [clock]: пока чай заваривают, на кнопке стоит его время. */
 @Composable
-fun ChaiNavBar(left: NavItem, right: NavItem, goLabel: String, onGo: () -> Unit, modifier: Modifier = Modifier) {
+fun ChaiNavBar(
+    left: NavItem,
+    right: NavItem,
+    goLabel: String,
+    onGo: () -> Unit,
+    modifier: Modifier = Modifier,
+    clock: (@Composable () -> String)? = null,
+) {
     val labels = LocalDensity.current.fontScale <= LABELS_MAX_FONT_SCALE
     Box(modifier.fillMaxWidth()) {
         Box(
@@ -108,14 +129,21 @@ fun ChaiNavBar(left: NavItem, right: NavItem, goLabel: String, onGo: () -> Unit,
                 .semantics { contentDescription = goLabel },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            GoButton(goLabel, labels)
+            GoButton(goLabel, labels, clock, steam = true)
         }
     }
 }
 
 /** На широком окне разделы стоят слева столбиком. */
 @Composable
-fun ChaiNavRail(left: NavItem, right: NavItem, goLabel: String, onGo: () -> Unit, modifier: Modifier = Modifier) {
+fun ChaiNavRail(
+    left: NavItem,
+    right: NavItem,
+    goLabel: String,
+    onGo: () -> Unit,
+    modifier: Modifier = Modifier,
+    clock: (@Composable () -> String)? = null,
+) {
     val labels = LocalDensity.current.fontScale <= LABELS_MAX_FONT_SCALE
     Column(
         modifier
@@ -135,27 +163,31 @@ fun ChaiNavRail(left: NavItem, right: NavItem, goLabel: String, onGo: () -> Unit
                 .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onGo)
                 .semantics { contentDescription = goLabel },
             horizontalAlignment = Alignment.CenterHorizontally,
-        ) { GoButton(goLabel, labels) }
+        ) { GoButton(goLabel, labels, clock) }
         NavEntry(right, labels)
     }
 }
 
 @Composable
-private fun GoButton(label: String, labels: Boolean) {
+private fun GoButton(label: String, labels: Boolean, clock: (@Composable () -> String)?, steam: Boolean = false) {
     Box(
         Modifier
+            .then(if (steam && clock != null) Modifier.steam() else Modifier)
             .size(ChaiSize.go)
             .floatShadow()
             .background(ChaiColors.accent, ChaiShape.pill)
             .border(5.dp, ChaiColors.surfaceHigh, ChaiShape.pill),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            painterResource(app.chaiapp.R.drawable.ic_cup),
-            contentDescription = null,
-            tint = ChaiColors.onAccent,
-            modifier = Modifier.size(26.dp),
-        )
+        if (clock == null) {
+            Icon(painterResource(R.drawable.ic_cup), null, Modifier.size(26.dp), tint = ChaiColors.onAccent)
+        } else {
+            // Кружок не растёт вместе со шрифтом, поэтому и буквы в нём растут чуть-чуть
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.1f))) {
+                Text(clock(), style = ChaiType.label.copy(fontFeatureSettings = "tnum"), color = ChaiColors.onAccent, maxLines = 1, softWrap = false)
+            }
+        }
     }
     if (labels) {
         Text(
@@ -167,6 +199,27 @@ private fun GoButton(label: String, labels: Boolean) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = ChaiSpace.s1),
         )
+    }
+}
+
+/** Пар над кнопкой: где-то настаивается чай. В столбике слева над ней подпись, там пара нет. Анимация в системе выключена, и пар стоит на месте. */
+@Composable
+private fun Modifier.steam(): Modifier {
+    val still = LocalInspectionMode.current || !ValueAnimator.areAnimatorsEnabled()
+    val time = if (still) null else rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(3600, easing = LinearEasing)))
+    return drawBehind {
+        val u = 1.dp.toPx()
+        repeat(3) { i ->
+            val wave = if (time == null) 0f else sin((time.value + i / 3f) * 2 * PI.toFloat())
+            translate(center.x + (i * 10 - 20) * u, (-32 - 3 * wave) * u) {
+                val curl = Path().apply {
+                    moveTo(10 * u, 28 * u)
+                    cubicTo(5 * u, 22 * u, 15 * u, 19 * u, 10 * u, 12 * u)
+                    cubicTo(5 * u, 5 * u, 13 * u, 5 * u, 11 * u, 2 * u)
+                }
+                drawPath(curl, ChaiColors.outline, alpha = 0.37f + 0.18f * wave, style = Stroke(1.8f * u, cap = StrokeCap.Round))
+            }
+        }
     }
 }
 

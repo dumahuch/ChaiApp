@@ -108,13 +108,14 @@ fun ChaiIconButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit, m
     }
 }
 
-/** Карточка. [tint]: подкраска под тип чая. */
+/** Карточка. [tint]: подкраска под тип чая. С [onClick] нажимается вся. */
 @Composable
 fun ChaiCard(
     modifier: Modifier = Modifier,
     tint: Color = ChaiColors.surface,
     padding: PaddingValues = PaddingValues(ChaiSpace.s5),
     gap: Dp = 0.dp,
+    onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -123,6 +124,7 @@ fun ChaiCard(
             .cardShadow()
             .background(tint, ChaiShape.card)
             .clip(ChaiShape.card)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(padding),
         verticalArrangement = Arrangement.spacedBy(gap),
         content = content,

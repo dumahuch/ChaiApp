@@ -12,6 +12,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.chaiapp.chai
 import app.chaiapp.core.data.Draft
+import app.chaiapp.core.data.BrewFull
 import app.chaiapp.core.data.SortOrder
 import app.chaiapp.core.data.TeaFull
 import app.chaiapp.core.data.TeaRepository
@@ -133,6 +134,9 @@ class HomeViewModel(app: Application, val repository: TeaRepository, private val
         combine(repository.teas, repository.drafts, repository.sort, filter, query) { teas, drafts, sort, filter, query ->
             buildShelf(teas, drafts, sort, ShelfFilter.of(filter), query, app.resources.appLocale()) { app.getString(it.label) }
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ShelfUi())
+
+    /** Null: ещё читается. */
+    val brews: StateFlow<List<BrewFull>?> = repository.diary.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Текст поиска отдельно от полки: поле не должно ждать, пока список пересчитается. */
     var typed by mutableStateOf(query.value)

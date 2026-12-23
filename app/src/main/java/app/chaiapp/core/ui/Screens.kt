@@ -132,6 +132,23 @@ fun DockScreen(dock: (@Composable ColumnScope.() -> Unit)?, content: @Composable
 /** Главная кнопка внизу: на телефоне во всю ширину, на широком окне не длиннее 440. */
 val DockButtonWidth = Modifier.widthIn(max = 440.dp).fillMaxWidth()
 
+/** Две кнопки внизу: запасная над главной, а в низком окне рядом с ней. */
+@Composable
+fun DockPair(second: (@Composable () -> Unit)?, secondFirst: Boolean = true, hint: String? = null, main: @Composable (Modifier) -> Unit) {
+    if (isLowWindow()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s3, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+            second?.invoke()
+            main(Modifier.widthIn(max = 440.dp).weight(1f, fill = false).fillMaxWidth())
+        }
+        if (hint != null) Text(hint, style = ChaiType.caption, color = ChaiColors.inkSoft, textAlign = TextAlign.Center)
+        return
+    }
+    if (secondFirst) second?.invoke()
+    main(DockButtonWidth)
+    if (hint != null) Text(hint, style = ChaiType.caption, color = ChaiColors.inkSoft, textAlign = TextAlign.Center)
+    if (!secondFirst) second?.invoke()
+}
+
 /** Пунктирная рамка: место, которое ждёт фото. */
 fun Modifier.dashedFrame(): Modifier = drawBehind {
     val line = 1.5.dp.toPx()

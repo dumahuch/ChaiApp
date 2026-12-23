@@ -93,7 +93,9 @@ data class Brew(
     val at: Long,
     val vessel: Vessel,
     val volume: Int,
+    /** 0: вес не указан. */
     val grams: Double,
+    /** По порядку проливов; у пропущенного 0. */
     val seconds: List<Int>,
     /** 0: ещё не оценено. */
     val rating: Int = 0,
@@ -113,6 +115,12 @@ data class TeaFull(
     @Embedded val tea: Tea,
     @Relation(parentColumns = ["id"], entityColumns = ["teaId"]) val packs: List<Pack> = emptyList(),
     @Relation(parentColumns = ["id"], entityColumns = ["teaId"]) val tweaks: List<Tweak> = emptyList(),
+)
+
+/** Запись дневника вместе с её чаем, даже если карточку чая удалили. */
+data class BrewFull(
+    @Embedded val brew: Brew,
+    @Relation(parentColumns = ["teaId"], entityColumns = ["id"]) val tea: Tea,
 )
 
 class Converters {

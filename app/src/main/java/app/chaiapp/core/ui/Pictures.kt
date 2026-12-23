@@ -14,7 +14,10 @@ import androidx.annotation.RawRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
@@ -35,8 +38,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -50,6 +56,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -59,11 +67,13 @@ import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.theme.ChaiColors
 import app.chaiapp.core.theme.ChaiPaint
 import app.chaiapp.core.theme.ChaiShape
+import app.chaiapp.core.theme.ChaiSpace
 import app.chaiapp.core.theme.colors
 import java.io.File
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -212,11 +222,12 @@ fun JarPicture(part: Float, width: Dp, modifier: Modifier = Modifier) {
 
 /** Пиала с настоем: от пролива к проливу он светлеет. */
 @Composable
-fun BowlPicture(type: TeaType, index: Int, count: Int, size: Dp, modifier: Modifier = Modifier) {
+fun BowlPicture(type: TeaType, index: Int, count: Int, size: Dp, modifier: Modifier = Modifier, full: Boolean = true) {
     val cup = ImageBitmap.imageResource(R.drawable.tea_cup)
     val brew = lerp(type.colors.brew, ChaiPaint.brewPale, 0.78f * index / max(6, count - 1))
     Canvas(modifier.size(size)) {
         drawImage(cup, dstSize = IntSize(this.size.width.toInt(), this.size.height.toInt()))
+        if (!full) return@Canvas
         val radius = this.size.width * 0.36f
         drawCircle(
             Brush.radialGradient(0f to brew, 0.86f to brew, 1f to brew.copy(alpha = 0f), center = center, radius = radius),
@@ -225,6 +236,69 @@ fun BowlPicture(type: TeaType, index: Int, count: Int, size: Dp, modifier: Modif
         val glint = Size(radius * 0.6f, radius * 0.36f)
         val at = Offset(center.x - radius * 0.6f, center.y - radius * 0.68f)
         rotate(-30f, at + Offset(glint.width / 2, glint.height / 2)) { drawOval(ChaiPaint.glint, at, glint) }
+    }
+}
+
+private val stains = intArrayOf(R.drawable.stain_1, R.drawable.stain_2, R.drawable.stain_3, R.drawable.stain_4)
+
+/**
+ * След от кружки: заполняется по кругу цветом настоя. Четыре настоящих следа идут по очереди,
+ * дальше с поворотом, поэтому у пролива с тем же [seed] след всегда один и тот же.
+ * [part] читается при рисовании: плавный ход не пересобирает экран.
+ */
+@Composable
+fun StainRing(type: TeaType, seed: Int, modifier: Modifier = Modifier, part: () -> Float) {
+    val stain = ImageBitmap.imageResource(stains[(seed - 1) % stains.size])
+    val turn = (seed - 1) / stains.size * 137.5f
+    val color = remember(type) { ColorFilter.tint(type.colors.brew) }
+    Canvas(modifier) {
+        // Брызги выходят за кольцо, поэтому рисунок крупнее места под него
+        val side = size.minDimension * 1.208f
+        val corner = Offset(center.x - side / 2, center.y - side / 2)
+        val area = Rect(corner, Size(side, side))
+        fun paint(alpha: Float, mask: DrawScope.() -> Unit = {}) = drawIntoCanvas { canvas ->
+            canvas.saveLayer(area, Paint().apply { this.alpha = alpha })
+            rotate(turn) {
+                // Дважды: одного слоя не хватает на плотный настой
+                repeat(2) {
+                    drawImage(stain, dstOffset = IntOffset(corner.x.toInt(), corner.y.toInt()), dstSize = IntSize(side.toInt(), side.toInt()), colorFilter = color)
+                }
+            }
+            mask()
+            canvas.restore()
+        }
+        val p = part().coerceIn(0f, 1f)
+        paint(0.15f)
+        if (p >= 1f) {
+            paint(1f)
+        } else if (p > 0f) {
+            paint(1f) {
+                // Мокрая кромка: последние градусы тают
+                val solid = ChaiColors.ink
+                val none = solid.copy(alpha = 0f)
+                val start = min(0.006f, p * 0.3f) * min(1f, (1 - p) * 12)
+                val edge = p - min(0.02f, p * 0.5f)
+                val sweep = Brush.sweepGradient(0f to none, start to solid, edge to solid, p to none, 1f to none, center = center)
+                rotate(-90f) { drawRect(sweep, corner, area.size, blendMode = BlendMode.DstIn) }
+            }
+        }
+    }
+}
+
+/** Шаги чаепития листьями: впереди скрученные, сейчас раскрывается, позади раскрытые. [current] меньше нуля: проливы ещё впереди. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun LeafSteps(current: Int, count: Int, description: String, modifier: Modifier = Modifier) {
+    FlowRow(
+        modifier.semantics { contentDescription = description },
+        horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s1, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(ChaiSpace.s1),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        repeat(count) { index ->
+            val leaf = if (index < current) R.drawable.leaf_2 else if (index == current) R.drawable.leaf_1 else R.drawable.leaf_0
+            Image(ImageBitmap.imageResource(leaf), null, Modifier.size(if (index == current) 34.dp else 28.dp), alpha = if (index > current) 0.8f else 1f)
+        }
     }
 }
 
