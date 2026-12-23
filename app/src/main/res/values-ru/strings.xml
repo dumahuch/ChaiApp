@@ -308,7 +308,7 @@
     <string name="turtle_walks">Не торопись, черепаха тоже не торопится</string>
     <string name="turtle_arrived">Черепаха дошла, заливай</string>
     <string name="rooster">Петушок с бантиком на клюве</string>
-    <string name="ring_title">Таймер не докричится</string>
+    <string name="ring_title">Петушку завязали клюв</string>
     <string name="ring_text">Уведомления закрыты. Звонок прозвучит, но отсчёта в шторке и слов «пора сливать» не будет</string>
     <string name="ring_allow">Разрешить</string>
     <string name="ring_skip">Заварить так</string>

@@ -308,7 +308,7 @@
     <string name="turtle_walks">No rush. Just ask the turtle</string>
     <string name="turtle_arrived">The turtle made it, add water</string>
     <string name="rooster">A rooster with a bow on its beak</string>
-    <string name="ring_title">The rooster can’t crow</string>
+    <string name="ring_title">The rooster’s beak is tied</string>
     <string name="ring_text">Notifications are off. The chime will still sound, but you won’t see the countdown or “time to pour” in the shade</string>
     <string name="ring_allow">Allow</string>
     <string name="ring_skip">Brew anyway</string>
