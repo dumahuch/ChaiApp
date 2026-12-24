@@ -12,8 +12,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -99,6 +99,8 @@ import app.chaiapp.core.ui.isWideWindow
 import app.chaiapp.core.ui.label
 import app.chaiapp.core.ui.paper
 import app.chaiapp.core.ui.ratingText
+import app.chaiapp.core.ui.rememberTourList
+import app.chaiapp.core.ui.tourAnchor
 import app.chaiapp.feature.diary.diaryPage
 import java.io.File
 import java.time.LocalDate
@@ -240,14 +242,14 @@ private fun Shelf(ui: ShelfUi, typed: String, photo: (String) -> File, now: Long
         wide("title") {
             ScreenTitle(stringResource(if (archive) R.string.archive else R.string.title_teas)) {
                 ChaiIconButton(R.drawable.ic_sort, stringResource(R.string.sort_label, stringResource(ui.sort.label)), onSort)
-                ChaiIconButton(R.drawable.ic_jar_add, stringResource(R.string.add_tea), actions.onAdd)
+                ChaiIconButton(R.drawable.ic_jar_add, stringResource(R.string.add_tea), actions.onAdd, Modifier.tourAnchor("add", 24.dp))
             }
         }
         if (ui.hasSearch) {
             wide("search") { ChaiSearch(typed, actions.onQuery, stringResource(R.string.search), stringResource(R.string.clear)) }
         }
         if (!ui.searching) {
-            wide("filters") { Filters(ui, actions.onFilter) }
+            wide("filters") { Box(Modifier.tourAnchor("filters", 16.dp)) { Filters(ui, actions.onFilter) } }
             ui.drafts.forEach { draft ->
                 wide("draft-${draft.id}") { DraftCard(draft, photo) { actions.onDraft(draft.id) } }
             }
@@ -255,7 +257,9 @@ private fun Shelf(ui: ShelfUi, typed: String, photo: (String) -> File, now: Long
         if (ui.teas.isEmpty()) {
             wide("empty") { NothingHere(ui, archive) }
         } else {
-            items(ui.teas, key = { it.tea.id }) { TeaCard(it, photo, now, ui.searching, Modifier.animateItem()) { actions.onTea(it.tea.id) } }
+            items(ui.teas, key = { it.tea.id }) {
+                TeaCard(it, photo, now, ui.searching, Modifier.animateItem().tourAnchor("tea-${it.tea.id}")) { actions.onTea(it.tea.id) }
+            }
         }
     }
 }
@@ -375,6 +379,7 @@ private fun Diary(brews: List<BrewFull>, toad: Int, photo: (String) -> File, now
     val pets = LocalPets.current
     LazyColumn(
         Modifier.fillMaxSize().padding(sidePadding()),
+        state = rememberTourList(),
         contentPadding = PaddingValues(
             start = ChaiSpace.s4,
             end = ChaiSpace.s4,
@@ -391,7 +396,7 @@ private fun Diary(brews: List<BrewFull>, toad: Int, photo: (String) -> File, now
 
 @Composable
 private fun DiaryTitle(actions: ShelfActions, modifier: Modifier = Modifier) = ScreenTitle(stringResource(R.string.title_diary), modifier) {
-    ChaiIconButton(R.drawable.ic_settings, stringResource(R.string.settings_title), actions.onSettings)
+    ChaiIconButton(R.drawable.ic_settings, stringResource(R.string.settings_title), actions.onSettings, Modifier.tourAnchor("settings", 24.dp))
 }
 
 @Composable

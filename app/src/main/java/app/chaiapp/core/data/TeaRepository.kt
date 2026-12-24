@@ -31,6 +31,8 @@ data class Prefs(
     val currency: String = TeaRepository.DEFAULT_CURRENCY,
     val copiedAt: Long? = null,
     val copiedBytes: Long = 0,
+    /** На вопрос «показать, как тут всё устроено?» уже ответили. */
+    val toured: Boolean = false,
 ) {
     companion object {
         fun of(settings: List<Setting>): Prefs {
@@ -42,6 +44,7 @@ data class Prefs(
                 currency = saved[TeaRepository.CURRENCY] ?: TeaRepository.DEFAULT_CURRENCY,
                 copiedAt = saved[TeaRepository.COPIED_AT]?.toLongOrNull(),
                 copiedBytes = saved[TeaRepository.COPIED_BYTES]?.toLongOrNull() ?: 0,
+                toured = saved[TeaRepository.TOURED] == "1",
             )
         }
     }
@@ -79,6 +82,8 @@ class TeaRepository(private val db: ChaiDatabase, val photos: PhotoStore, privat
     suspend fun setSilent(on: Boolean) = dao.putSetting(Setting(SILENT, if (on) "1" else "0"))
 
     suspend fun setPets(on: Boolean) = dao.putSetting(Setting(PETS, if (on) "1" else "0"))
+
+    suspend fun setToured() = dao.putSetting(Setting(TOURED, "1"))
 
     /** Новые цены пойдут в этой валюте, прежние остаются в своей. */
     suspend fun setCurrency(currency: String) = dao.putSetting(Setting(CURRENCY, currency))
@@ -340,6 +345,7 @@ class TeaRepository(private val db: ChaiDatabase, val photos: PhotoStore, privat
         internal const val COPIED_BYTES = "copied_bytes"
         private const val SESSION = "session"
         private const val RING_ASKED = "ring_asked"
+        internal const val TOURED = "toured"
 
         /** Сколько чаепитий видела жаба. Удаление всей истории этот счёт не меняет, удаление одной записи убавляет. */
         internal const val TOAD = "toad"

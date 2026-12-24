@@ -1,6 +1,8 @@
 package app.chaiapp
 
 import app.chaiapp.feature.settings.SoundSheet
+import app.chaiapp.feature.settings.TourSheet
+import app.chaiapp.feature.tour.TourOffer
 import app.chaiapp.feature.settings.SettingsScreen
 import app.chaiapp.feature.settings.SettingsActions
 import app.chaiapp.feature.settings.RestoreSheet
@@ -403,3 +405,14 @@ class SettingsShots : Shots() {
     }
 }
 
+
+class TourOfferShots : Shots() {
+    @Test
+    fun hello() = shoot("tour-hello") { TourOffer({}, {}) }
+
+    @Test
+    fun pick() = shoot("tour-pick", english = false) { Sheet { TourSheet {} } }
+
+    @Test
+    fun settings() = shootLong("tour-settings") { SettingsScreen(Prefs(), null, SettingsActions()) }
+}

@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import app.chaiapp.R
 import app.chaiapp.core.data.Brew
 import app.chaiapp.core.data.BrewFull
@@ -22,6 +23,7 @@ import app.chaiapp.core.ui.gramsText
 import app.chaiapp.core.ui.ratingWord
 import app.chaiapp.core.ui.secondsText
 import app.chaiapp.core.ui.topLine
+import app.chaiapp.core.ui.tourAnchor
 import app.chaiapp.core.ui.vesselText
 
 class BrewActions(
@@ -52,7 +54,7 @@ fun BrewSheet(full: BrewFull, now: Long, fromTea: Boolean, actions: BrewActions)
     val moment = if (fromTea) time else stringResource(R.string.dotted, day, time)
     val note = if (brew.auto) "$moment. ${stringResource(R.string.brew_auto_note)}" else moment
     SheetTitle(if (fromTea) day else tea.name, note)
-    ChaiRow(stringResource(R.string.vessel), value = vesselText(brew.vessel, brew.volume), first = true)
+    ChaiRow(stringResource(R.string.vessel), Modifier.tourAnchor("record", 0.dp), value = vesselText(brew.vessel, brew.volume), first = true)
     if (brew.grams > 0) ChaiRow(stringResource(R.string.tea), value = gramsText(brew.grams))
     val count = brew.seconds.count { it > 0 }
     ChaiRow(pluralStringResource(R.plurals.infusions, count, count), value = secondsListText(brew))
@@ -66,7 +68,7 @@ fun BrewSheet(full: BrewFull, now: Long, fromTea: Boolean, actions: BrewActions)
         ChaiButton(
             stringResource(R.string.brew_again),
             actions.onRepeat,
-            Modifier.fillMaxWidth().padding(top = ChaiSpace.s1, bottom = ChaiSpace.s3),
+            Modifier.fillMaxWidth().padding(top = ChaiSpace.s1, bottom = ChaiSpace.s3).tourAnchor("again", 24.dp),
             ChaiButtonKind.Second,
             icon = R.drawable.ic_cup,
         )

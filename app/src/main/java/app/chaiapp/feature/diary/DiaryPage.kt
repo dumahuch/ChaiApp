@@ -45,6 +45,7 @@ import app.chaiapp.core.ui.Stain
 import app.chaiapp.core.ui.ToadPicture
 import app.chaiapp.core.ui.appLocale
 import app.chaiapp.core.ui.isLowWindow
+import app.chaiapp.core.ui.tourAnchor
 import java.io.File
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -109,7 +110,7 @@ private fun ToadCard(count: Int) {
             )
         }
     }
-    ChaiCard(Modifier.widthIn(max = ChaiSize.contentMax)) {
+    ChaiCard(Modifier.widthIn(max = ChaiSize.contentMax).tourAnchor("toad")) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val most = if (isLowWindow()) 120.dp else 170.dp
             val room = maxWidth
@@ -137,7 +138,7 @@ fun LocalDate.weekdayText(locale: Locale): String =
 @Composable
 private fun WeekCard(week: List<LocalDate>, days: Map<LocalDate, List<BrewFull>>, onHistory: (LocalDate?) -> Unit) {
     val locale = LocalResources.current.appLocale()
-    ChaiCard(Modifier.widthIn(max = ChaiSize.contentMax), padding = PaddingValues(horizontal = ChaiSpace.s1, vertical = ChaiSpace.s3)) {
+    ChaiCard(Modifier.widthIn(max = ChaiSize.contentMax).tourAnchor("week"), padding = PaddingValues(horizontal = ChaiSpace.s1, vertical = ChaiSpace.s3)) {
         Row(Modifier.fillMaxWidth()) {
             week.forEach { day ->
                 val brews = days[day].orEmpty()

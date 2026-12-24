@@ -172,6 +172,7 @@ fun ChaiNavRail(
 private fun GoButton(label: String, labels: Boolean, clock: (@Composable () -> String)?, steam: Boolean = false) {
     Box(
         Modifier
+            .tourAnchor("go", ChaiSize.go)
             .then(if (steam && clock != null) Modifier.steam() else Modifier)
             .size(ChaiSize.go)
             .floatShadow()

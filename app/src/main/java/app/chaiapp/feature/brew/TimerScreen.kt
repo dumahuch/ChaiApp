@@ -76,6 +76,7 @@ import app.chaiapp.core.ui.DockPair
 import app.chaiapp.core.ui.DockScreen
 import app.chaiapp.core.ui.LeafSteps
 import app.chaiapp.core.ui.LocalPets
+import app.chaiapp.core.ui.LocalStill
 import app.chaiapp.core.ui.Pet
 import app.chaiapp.core.ui.SplitRow
 import app.chaiapp.core.ui.StainRing
@@ -85,6 +86,7 @@ import app.chaiapp.core.ui.isLowWindow
 import app.chaiapp.core.ui.label
 import app.chaiapp.core.ui.paper
 import app.chaiapp.core.ui.secondsText
+import app.chaiapp.core.ui.tourAnchor
 import app.chaiapp.core.ui.vesselText
 import app.chaiapp.core.ui.waterText
 import kotlinx.coroutines.delay
@@ -116,7 +118,7 @@ fun stepTitle(resources: Resources, session: BrewSession): String {
 @Composable
 private fun rememberSeconds(session: BrewSession, now: () -> Long): State<Int> {
     val seconds = remember(session) { mutableIntStateOf(secondsLeft(session.leftAt(now()), 0)) }
-    if (session.running && !LocalInspectionMode.current) {
+    if (session.running && !LocalInspectionMode.current && !LocalStill.current) {
         LaunchedEffect(session) {
             while (true) {
                 val left = session.leftAt(now())
@@ -141,7 +143,7 @@ fun sessionText(session: BrewSession, now: () -> Long): String {
 @Composable
 private fun rememberPart(session: BrewSession, seconds: State<Int>, now: () -> Long): () -> Float {
     val part = remember(session) { mutableFloatStateOf(session.partAt(now())) }
-    if (session.running && !LocalInspectionMode.current) {
+    if (session.running && !LocalInspectionMode.current && !LocalStill.current) {
         if (ValueAnimator.areAnimatorsEnabled()) {
             LaunchedEffect(session) { while (true) withInfiniteAnimationFrameNanos { part.floatValue = session.partAt(now()) } }
         } else {
@@ -170,12 +172,12 @@ fun TimerScreen(session: BrewSession, tea: Tea, now: () -> Long, actions: TimerA
     val dock: @Composable () -> Unit = {
         DockPair(
             second = when {
-                !session.done -> ({ ChaiButton(stringResource(R.string.timer_skip), if (next == null) actions.onFinish else actions.onSkip, kind = ChaiButtonKind.Text) })
+                !session.done -> ({ ChaiButton(stringResource(R.string.timer_skip), if (next == null) actions.onFinish else actions.onSkip, Modifier.tourAnchor("skip", 28.dp), kind = ChaiButtonKind.Text) })
                 next == null && session.step.kind == StepKind.Brew ->
                     ({ ChaiButton(stringResource(R.string.timer_another), actions.onAnother, kind = ChaiButtonKind.Text) })
                 else -> null
             },
-        ) { ChaiButton(main, onMain, it) }
+        ) { ChaiButton(main, onMain, it.tourAnchor("timer-main", 28.dp)) }
     }
     val middle: @Composable () -> Unit = {
         // Без черепахи отдыху листа хватает обычного кольца
@@ -258,6 +260,7 @@ private fun RingScene(session: BrewSession, type: TeaType, seconds: State<Int>, 
             Modifier
                 .width(side)
                 .aspectRatio(1f)
+                .tourAnchor("ring", side)
                 // Руки мокрые: нажимается всё кольцо
                 .clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = action, onClick = onClick),
             contentAlignment = Alignment.Center,
@@ -293,7 +296,7 @@ private fun RingScene(session: BrewSession, type: TeaType, seconds: State<Int>, 
 private fun RestScene(session: BrewSession, seconds: State<Int>, part: () -> Float) {
     val low = isLowWindow()
     Column(
-        Modifier.fillMaxWidth().then(if (low) Modifier.verticalScroll(rememberScrollState()) else Modifier.padding(top = 40.dp)),
+        Modifier.fillMaxWidth().then(if (low) Modifier.verticalScroll(rememberScrollState()) else Modifier.padding(top = 40.dp)).tourAnchor("rest"),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(stringResource(R.string.leaf_rests), style = ChaiType.label, color = ChaiColors.inkSoft)
@@ -352,8 +355,8 @@ private fun Steps(session: BrewSession, onAdjust: (Int) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s3, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(ChaiSpace.s2),
     ) {
-        ChaiButton(stringResource(R.string.timer_less), { onAdjust(-STEP_SECONDS) }, kind = ChaiButtonKind.Second, enabled = !session.done)
-        ChaiButton(stringResource(R.string.timer_more), { onAdjust(STEP_SECONDS) }, kind = ChaiButtonKind.Second, enabled = !session.done)
+        ChaiButton(stringResource(R.string.timer_less), { onAdjust(-STEP_SECONDS) }, Modifier.tourAnchor("less", 24.dp), kind = ChaiButtonKind.Second, enabled = !session.done)
+        ChaiButton(stringResource(R.string.timer_more), { onAdjust(STEP_SECONDS) }, Modifier.tourAnchor("more", 24.dp), kind = ChaiButtonKind.Second, enabled = !session.done)
     }
     val current = if (session.step.kind == StepKind.Brew) session.step.index + (if (session.done) 1 else 0) else -1
     LeafSteps(current, session.infusions, stringResource(R.string.leaves_open, maxOf(0, current), session.infusions), Modifier.fillMaxWidth())

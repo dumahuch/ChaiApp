@@ -72,6 +72,7 @@ import app.chaiapp.core.ui.dashedFrame
 import app.chaiapp.core.ui.label
 import app.chaiapp.core.ui.paper
 import app.chaiapp.core.ui.readyPhoto
+import app.chaiapp.core.ui.tourAnchor
 import java.io.File
 
 class FormActions(
@@ -156,7 +157,7 @@ fun FormScreen(form: FormState, currency: String, photo: (String) -> File, impor
                 )
                 FormCard {
                     PhotoBlock(form, photo, importing, onChange = { sheet = FormSheet.Photo }, onRemove = actions.onRemovePhoto)
-                    field(Field.Name, stringResource(R.string.field_name), placeholder = stringResource(R.string.field_name_example))
+                    field(Field.Name, stringResource(R.string.field_name), Modifier.tourAnchor("form-name", 14.dp), placeholder = stringResource(R.string.field_name_example))
                     ChaiSelect(
                         stringResource(R.string.field_type),
                         form.type?.let { stringResource(it.label) },
@@ -165,6 +166,7 @@ fun FormScreen(form: FormState, currency: String, photo: (String) -> File, impor
                             keyboard.clearFocus()
                             sheet = FormSheet.Type
                         },
+                        modifier = Modifier.tourAnchor("form-type", 14.dp),
                         hint = if (form.fromScheme) stringResource(R.string.field_type_filled) else null,
                         leading = form.type?.let { type -> { TypeDot(type) } },
                     )

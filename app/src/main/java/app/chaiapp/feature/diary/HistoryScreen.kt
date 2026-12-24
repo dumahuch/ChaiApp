@@ -46,6 +46,7 @@ import app.chaiapp.core.ui.ChaiIconButton
 import app.chaiapp.core.ui.ScreenList
 import app.chaiapp.core.ui.ScreenTitle
 import app.chaiapp.core.ui.appLocale
+import app.chaiapp.core.ui.tourAnchor
 import java.io.File
 import java.time.LocalDate
 import java.time.YearMonth
@@ -132,7 +133,7 @@ private fun MonthCard(
 ) {
     val locale = LocalResources.current.appLocale()
     val firstDay = firstDayOfWeek(LocalConfiguration.current.locales[0])
-    ChaiCard(Modifier.widthIn(max = ChaiSize.contentMax), padding = PaddingValues(ChaiSpace.s3)) {
+    ChaiCard(Modifier.widthIn(max = ChaiSize.contentMax).tourAnchor("month"), padding = PaddingValues(ChaiSpace.s3)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(ChaiSize.touch)) {
                 if (earliest != null && month > earliest) {

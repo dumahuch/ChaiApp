@@ -10,7 +10,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import app.chaiapp.R
 import app.chaiapp.core.data.Prefs
 import app.chaiapp.core.data.TimerSound
@@ -25,6 +27,8 @@ import app.chaiapp.core.ui.ScreenTitle
 import app.chaiapp.core.ui.SectionLabel
 import app.chaiapp.core.ui.SheetTitle
 import app.chaiapp.core.ui.SwitchRow
+import app.chaiapp.core.ui.tourAnchor
+import app.chaiapp.feature.tour.TourChapter
 
 class SettingsActions(
     val onSound: (TimerSound) -> Unit = {},
@@ -33,6 +37,7 @@ class SettingsActions(
     val onHistory: () -> Unit = {},
     val onCurrency: (String) -> Unit = {},
     val onPets: (Boolean) -> Unit = {},
+    val onExplain: (TourChapter?) -> Unit = {},
     /** Только в отладочной сборке: экран с образцами. */
     val onStand: (() -> Unit)? = null,
 )
@@ -56,7 +61,7 @@ private val currencies = listOf(
     "zł" to R.string.currency_pln,
 )
 
-private enum class SettingsSheet { Sound, Currency }
+private enum class SettingsSheet { Sound, Currency, Tour }
 
 /** [copied]: когда сохранена последняя копия, уже словами. */
 @Composable
@@ -64,14 +69,14 @@ fun SettingsScreen(prefs: Prefs, copied: String?, actions: SettingsActions) {
     var sheet by rememberSaveable { mutableStateOf<SettingsSheet?>(null) }
     ScreenList {
         item("title") { ScreenTitle(stringResource(R.string.settings_title), Modifier.widthIn(max = ChaiSize.contentMax)) }
-        section("timer", R.string.settings_timer) {
+        section("timer", R.string.settings_timer, "sound") {
             ChaiRow(stringResource(R.string.settings_sound), value = stringResource(soundText(prefs.sound).name), first = true) {
                 sheet = SettingsSheet.Sound
             }
             SwitchRow(stringResource(R.string.settings_silent), prefs.silent, actions.onSilent, stringResource(R.string.settings_silent_note))
         }
         section("data", R.string.settings_data) {
-            ChaiRow(stringResource(R.string.backup_title), value = copied, first = true, onClick = actions.onBackup)
+            ChaiRow(stringResource(R.string.backup_title), Modifier.tourAnchor("backup", 0.dp), value = copied, first = true, onClick = actions.onBackup)
             ChaiRow(stringResource(R.string.settings_history), onClick = actions.onHistory)
         }
         section("general", R.string.settings_general) {
@@ -79,6 +84,11 @@ fun SettingsScreen(prefs: Prefs, copied: String?, actions: SettingsActions) {
                 sheet = SettingsSheet.Currency
             }
             SwitchRow(stringResource(R.string.settings_pets), prefs.pets, actions.onPets, stringResource(R.string.settings_pets_note))
+        }
+        item("explain") {
+            ChaiCard(Modifier.widthIn(max = ChaiSize.contentMax).tourAnchor("explain")) {
+                ChaiRow(stringResource(R.string.tour_row), caption = stringResource(R.string.tour_row_note), first = true) { sheet = SettingsSheet.Tour }
+            }
         }
         actions.onStand?.let { open ->
             item("stand") {
@@ -95,15 +105,24 @@ fun SettingsScreen(prefs: Prefs, copied: String?, actions: SettingsActions) {
                 sheet = null
             }
         }
+        SettingsSheet.Tour -> ChaiSheet({ sheet = null }) {
+            TourSheet {
+                actions.onExplain(it)
+                sheet = null
+            }
+        }
         null -> Unit
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.section(key: String, title: Int, rows: @Composable ColumnScope.() -> Unit) {
+private fun androidx.compose.foundation.lazy.LazyListScope.section(key: String, title: Int, anchor: String? = null, rows: @Composable ColumnScope.() -> Unit) {
     item("$key-label") {
         SectionLabel(stringResource(title), Modifier.widthIn(max = ChaiSize.contentMax).fillMaxWidth().padding(start = ChaiSpace.s2, top = ChaiSpace.s2))
     }
-    item(key) { ChaiCard(Modifier.widthIn(max = ChaiSize.contentMax), content = rows) }
+    item(key) {
+        val mark = if (anchor == null) Modifier else Modifier.tourAnchor(anchor)
+        ChaiCard(Modifier.widthIn(max = ChaiSize.contentMax).then(mark), content = rows)
+    }
 }
 
 @Composable
@@ -113,6 +132,15 @@ fun ColumnScope.SoundSheet(selected: TimerSound, onPick: (TimerSound) -> Unit) {
         val text = soundText(sound)
         PickRow(stringResource(text.name), sound == selected, { onPick(sound) }, stringResource(text.note), first = sound.ordinal == 0)
     }
+}
+
+/** Null: всё по порядку. */
+@Composable
+fun ColumnScope.TourSheet(onPick: (TourChapter?) -> Unit) {
+    SheetTitle(stringResource(R.string.tour_pick))
+    val count = TourChapter.entries.size
+    ChaiRow(stringResource(R.string.tour_pick_all), value = pluralStringResource(R.plurals.tour_chapters, count, count), first = true) { onPick(null) }
+    TourChapter.entries.forEach { chapter -> ChaiRow(stringResource(chapter.title), onClick = { onPick(chapter) }) }
 }
 
 @Composable

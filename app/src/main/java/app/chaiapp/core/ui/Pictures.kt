@@ -333,7 +333,7 @@ fun Pet(@DrawableRes still: Int, width: Dp, description: String, modifier: Modif
     val ratio = image.width.toFloat() / image.height
     val limit = if (isLowWindow()) 130.dp else Dp.Unspecified
     val frame = modifier.widthIn(max = width).heightIn(max = limit).aspectRatio(ratio, matchHeightConstraintsFirst = isLowWindow())
-    val moving = live != null && !LocalInspectionMode.current && ValueAnimator.areAnimatorsEnabled()
+    val moving = live != null && !LocalInspectionMode.current && !LocalStill.current && ValueAnimator.areAnimatorsEnabled()
     if (moving) LivePicture(live, still, description, frame) else Image(image, description, frame)
 }
 

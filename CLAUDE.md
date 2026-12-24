@@ -22,6 +22,7 @@
 
 ## Сборка и запуск
 - `build.bat`: тесты, снимки, сборка, проверка кода; итог в `results/` (`summary.txt`, `build.log`)
+- `release.bat`: выпуск `results/ChaiApp-<версия>.apk` ключом из `..\ChaiApp-keys` (вне проекта, пароль у Димы)
 - `emulator.bat`: то же и проверка на эмуляторе; итог в `results/emulator/report.txt`
 
 ## Карта документов
@@ -31,4 +32,5 @@
 - `docs/timer.md`: чаепитие: таймер, звонок в фоне, оценка, запись
 - `docs/secure-ai.md`: сейф ключа и запросы к ИИ
 - `docs/settings.md`: настройки, копия и восстановление
+- `docs/tour.md`: объяснение приложения
 - `docs/bench.md`: стенд и тесты

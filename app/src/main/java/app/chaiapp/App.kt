@@ -110,14 +110,18 @@ import app.chaiapp.feature.settings.SettingsActions
 import app.chaiapp.feature.settings.SettingsScreen
 import app.chaiapp.feature.stand.Samples
 import app.chaiapp.feature.stand.StandScreen
+import app.chaiapp.feature.tour.TourChapter
+import app.chaiapp.feature.tour.TourEnd
+import app.chaiapp.feature.tour.TourOffer
+import app.chaiapp.feature.tour.TourScreen
+import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
-import java.time.YearMonth
 
 private const val HOME = "home"
 private const val CARD = "card/{id}?pack={pack}"
@@ -130,6 +134,8 @@ private const val HISTORY = "history?day={day}"
 private const val LOG = "log/{id}"
 private const val SETTINGS = "settings"
 private const val BACKUP = "backup"
+private const val HELLO = "hello"
+private const val TOUR = "tour?chapter={chapter}&first={first}"
 private const val BACKUP_TYPE = "application/zip"
 
 /** Второе касание, пока экран уже меняется, ничего не открывает. */
@@ -171,6 +177,7 @@ fun ChaiApp(openTimer: Boolean, onTimerOpened: () -> Unit) {
         }
     }
     BrewNotes(brewing, nav, snack)
+    FirstRun(nav, route, openTimer)
     val app = LocalContext.current.applicationContext as ChaiApplication
     // Пока настройки не прочитаны, питомцев нет: выключенные не должны мелькать при запуске
     val pets by remember { app.repository.prefs.map { it.pets } }.collectAsStateWithLifecycle(null)
@@ -190,6 +197,11 @@ fun ChaiApp(openTimer: Boolean, onTimerOpened: () -> Unit) {
                 composable(LOG) { LogRoute(nav) }
                 composable(SETTINGS) { SettingsRoute(nav) }
                 composable(BACKUP) { BackupRoute(nav) }
+                composable(HELLO) { HelloRoute(nav) }
+                composable(
+                    TOUR,
+                    arguments = listOf(navArgument("chapter") { nullable = true }, navArgument("first") { nullable = true }),
+                ) { TourRoute(nav, it.arguments?.getString("chapter"), first = it.arguments?.getString("first") != null) }
                 composable(
                     FORM,
                     arguments = listOf(navArgument("tea") { nullable = true }, navArgument("draft") { nullable = true }),
@@ -327,6 +339,61 @@ private fun RecordSheet(full: BrewFull?, now: Long, fromTea: Boolean, nav: NavHo
     }
 }
 
+/** При первом запуске один вопрос: показать ли, как всё устроено. */
+@Composable
+private fun FirstRun(nav: NavHostController, route: String?, openTimer: Boolean) {
+    val app = LocalContext.current.applicationContext as ChaiApplication
+    val toured by remember { app.repository.prefs.map { it.toured } }.collectAsStateWithLifecycle(null)
+    var asked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(toured, route) {
+        // Пришли по уведомлению таймера: человек здесь не впервые и занят чаем
+        if (toured == false && !asked && !openTimer && route == HOME) {
+            asked = true
+            nav.navigate(HELLO)
+        }
+    }
+}
+
+@Composable
+private fun HelloRoute(nav: NavHostController) {
+    val app = LocalContext.current.applicationContext as ChaiApplication
+    val answered = { app.background.launch { app.repository.setToured() } }
+    TourOffer(
+        onShow = {
+            answered()
+            nav.navigate("tour?first=1") { popUpTo(HELLO) { inclusive = true } }
+        },
+        onSkip = {
+            answered()
+            nav.close()
+        },
+    )
+}
+
+/** [chapter]: одна глава из настроек; null: все. [first]: первый запуск. */
+@Composable
+private fun TourRoute(nav: NavHostController, chapter: String?, first: Boolean) {
+    val snack = LocalSnack.current
+    val resources = LocalResources.current
+    val only = TourChapter.entries.firstOrNull { it.name == chapter }
+    TourScreen(only, onEnd = { end ->
+        // Касание во время ухода с экрана не должно закрыть ещё и тот, что под ним
+        if (nav.currentDestination?.route != TOUR) return@TourScreen
+        if (end == TourEnd.BackedOut && first) {
+            nav.navigate(HELLO) { popUpTo(TOUR) { inclusive = true } }
+            return@TourScreen
+        }
+        nav.close()
+        val message = when {
+            end == TourEnd.Finished && first -> R.string.tour_end_first
+            end == TourEnd.Finished && only == null -> R.string.tour_end_all
+            end == TourEnd.Closed && first -> R.string.tour_end_early
+            else -> null
+        }
+        if (message != null) snack.show(resources.getString(message))
+    })
+}
+
 @Composable
 private fun SettingsRoute(nav: NavHostController) {
     val context = LocalContext.current
@@ -353,6 +420,7 @@ private fun SettingsRoute(nav: NavHostController) {
             onHistory = { nav.open("history") },
             onCurrency = { save { setCurrency(it) } },
             onPets = { save { setPets(it) } },
+            onExplain = { chapter -> nav.open(if (chapter == null) "tour" else "tour?chapter=${chapter.name}") },
             onStand = if (BuildConfig.DEBUG) ({ nav.open(STAND) }) else null,
         ),
     )

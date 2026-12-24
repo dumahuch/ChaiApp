@@ -107,6 +107,7 @@ import app.chaiapp.core.ui.numberText
 import app.chaiapp.core.ui.paper
 import app.chaiapp.core.ui.secondsText
 import app.chaiapp.core.ui.topLine
+import app.chaiapp.core.ui.tourAnchor
 import app.chaiapp.core.ui.waterText
 import app.chaiapp.feature.diary.bestBrew
 import app.chaiapp.feature.diary.dayText
@@ -173,7 +174,7 @@ fun CardScreen(
             alignment = if (isWideWindow()) WideAlignment else Alignment.TopCenter,
         )
         val brew = clock?.let { stringResource(R.string.to_timer_time, it()) } ?: stringResource(R.string.brew)
-        DockScreen(dock = { ChaiButton(brew, actions.onBrew, DockButtonWidth, icon = R.drawable.ic_cup) }) { bottom ->
+        DockScreen(dock = { ChaiButton(brew, actions.onBrew, DockButtonWidth.tourAnchor("brew", 28.dp), icon = R.drawable.ic_cup) }) { bottom ->
             Column(
                 Modifier
                     .fillMaxSize()
@@ -190,16 +191,16 @@ fun CardScreen(
                 if (brews.isNotEmpty()) DiaryCard(full, brews, now, actions)
                 AboutCard(full)
                 ChaiCard(tint = tint, padding = RowsOnlyPadding) {
-                    ChaiRow(stringResource(R.string.card_edit), first = true, onClick = actions.onEdit)
+                    ChaiRow(stringResource(R.string.card_edit), Modifier.tourAnchor("edit", 0.dp), first = true, onClick = actions.onEdit)
                     if (!full.isLow) {
-                        ChaiRow(stringResource(R.string.pack_new), caption = stringResource(R.string.pack_new_caption), onClick = { sheet = CardSheet.Pack })
+                        ChaiRow(stringResource(R.string.pack_new), Modifier.tourAnchor("pack", 0.dp), caption = stringResource(R.string.pack_new_caption), onClick = { sheet = CardSheet.Pack })
                     }
                     if (tea.status == TeaStatus.Shelf) {
-                        ChaiRow(stringResource(R.string.to_archive_row), onClick = actions.onArchive)
+                        ChaiRow(stringResource(R.string.to_archive_row), Modifier.tourAnchor("archive", 0.dp), onClick = actions.onArchive)
                     } else {
                         ChaiRow(stringResource(R.string.from_archive), onClick = actions.onUnarchive)
                     }
-                    ChaiRow(stringResource(R.string.delete_tea), danger = true, onClick = { sheet = CardSheet.Delete })
+                    ChaiRow(stringResource(R.string.delete_tea), Modifier.tourAnchor("delete", 0.dp), danger = true, onClick = { sheet = CardSheet.Delete })
                 }
             }
         }
@@ -251,9 +252,9 @@ fun CardScreen(
 private fun BrewCard(full: TeaFull, actions: CardActions, onVessel: () -> Unit, onVolume: () -> Unit, onGrams: () -> Unit) {
     val tea = full.tea
     ChaiCard(tint = tea.type.colors.tint, padding = RowsPadding) {
-        Text(tea.name, style = ChaiType.title, color = ChaiColors.ink, modifier = Modifier.semantics { heading() })
+        Text(tea.name, style = ChaiType.title, color = ChaiColors.ink, modifier = Modifier.tourAnchor("card-name", 14.dp).semantics { heading() })
         Row(
-            Modifier.padding(top = ChaiSpace.s1, bottom = ChaiSpace.s3),
+            Modifier.padding(top = ChaiSpace.s1, bottom = ChaiSpace.s3).tourAnchor("card-type", 14.dp),
             horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s2),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -263,7 +264,7 @@ private fun BrewCard(full: TeaFull, actions: CardActions, onVessel: () -> Unit, 
         }
         if (tea.taste.isNotEmpty()) {
             FlowRow(
-                Modifier.padding(bottom = ChaiSpace.s4),
+                Modifier.padding(bottom = ChaiSpace.s4).tourAnchor("card-taste", 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s2),
                 verticalArrangement = Arrangement.spacedBy(ChaiSpace.s2),
             ) { tea.taste.forEach { ChaiTag(it) } }
@@ -284,13 +285,14 @@ private fun BrewCard(full: TeaFull, actions: CardActions, onVessel: () -> Unit, 
                 lessLabel = stringResource(R.string.tea_less), moreLabel = stringResource(R.string.tea_more),
                 typeLabel = stringResource(R.string.type_number, stringResource(R.string.tea), grams),
                 onLess = { actions.onStepGrams(-1) }, onMore = { actions.onStepGrams(1) }, onType = onGrams,
+                modifier = Modifier.tourAnchor("grams", 0.dp),
             )
         }
         ChaiRow(stringResource(R.string.water), caption = stringResource(WaterStage.of(tea.tempMax).label), value = waterText(tea))
         val was = recipeText(full)
         if (was != null) {
             SplitRow(
-                Modifier.topLine().padding(vertical = ChaiSpace.s2),
+                Modifier.tourAnchor("reset", 0.dp).topLine().padding(vertical = ChaiSpace.s2),
                 left = {
                     Text(stringResource(R.string.tuned), style = ChaiType.body, color = ChaiColors.ink)
                     Text(was, style = ChaiType.caption, color = ChaiColors.inkSoft)
@@ -327,7 +329,7 @@ private fun StockCard(full: TeaFull, now: Long, onPack: () -> Unit, onArchive: (
     val left = full.left
     val part = (left / full.packTotal).toFloat()
     val brews = full.brewsLeft
-    ChaiCard(tint = tea.type.colors.tint, padding = PaddingValues(horizontal = ChaiSpace.s5, vertical = 14.dp)) {
+    ChaiCard(Modifier.tourAnchor("stock"), tint = tea.type.colors.tint, padding = PaddingValues(horizontal = ChaiSpace.s5, vertical = 14.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s4), verticalAlignment = Alignment.CenterVertically) {
             if (tea.type.cake && left > 0) CakePicture(part, 72.dp) else JarPicture(part, 56.dp)
             Column {
@@ -377,6 +379,7 @@ private fun InfusionsCard(full: TeaFull) {
                     )
                 },
                 time = { StepTime(full, Tweak.RINSE) },
+                modifier = Modifier.tourAnchor("inf-rinse$index", 0.dp),
             )
         }
         if (tea.rinses > 0 && full.seconds(Tweak.REST) > 0) {
@@ -385,6 +388,7 @@ private fun InfusionsCard(full: TeaFull) {
                 picture = { SoftIcon(R.drawable.ic_leaf) },
                 label = { Text(stringResource(R.string.leaf_rests), style = ChaiType.body, color = ChaiColors.inkSoft) },
                 time = { StepTime(full, Tweak.REST) },
+                modifier = Modifier.tourAnchor("inf-rest", 0.dp),
             )
         }
         infusions.indices.forEach { index ->
@@ -404,6 +408,7 @@ private fun InfusionsCard(full: TeaFull) {
                     )
                 },
                 time = { StepTime(full, Tweak.brew(index)) },
+                modifier = Modifier.tourAnchor("inf$index", 0.dp),
             )
         }
     }

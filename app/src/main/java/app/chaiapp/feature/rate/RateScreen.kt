@@ -59,6 +59,7 @@ import app.chaiapp.core.ui.appLocale
 import app.chaiapp.core.ui.gramsText
 import app.chaiapp.core.ui.paper
 import app.chaiapp.core.ui.ratingWord
+import app.chaiapp.core.ui.tourAnchor
 import app.chaiapp.core.ui.vesselText
 import java.util.Locale
 
@@ -120,7 +121,7 @@ fun RateScreen(subject: RateSubject, rating: Int, note: String, canSave: Boolean
                     },
                     right = { if (isNew) ChaiButton(stringResource(R.string.rate_brew_more), actions.onBrewMore, kind = ChaiButtonKind.Text) },
                 )
-                ChaiCard(tint = subject.type.colors.tint) {
+                ChaiCard(Modifier.tourAnchor("rating"), tint = subject.type.colors.tint) {
                     RatingBowls(subject.type, rating, actions.onRating)
                     val locale = LocalResources.current.appLocale()
                     Text(

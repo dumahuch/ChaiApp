@@ -21,7 +21,7 @@ android {
         minSdk = 31
         targetSdk = 37
         versionCode = 1
-        versionName = "0.0.1"
+        versionName = "0.1"
     }
 
     // Один ключ подписи для всех сборок: новая сборка встаёт поверх старой. В git не попадает.

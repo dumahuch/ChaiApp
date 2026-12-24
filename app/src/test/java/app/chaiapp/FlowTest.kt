@@ -50,7 +50,11 @@ class FlowTest {
     private fun field(label: String) = rule.onNodeWithContentDescription(label)
 
     @Before
-    fun emptyShelf() = waitFor("Полка пустая")
+    fun emptyShelf() {
+        // Первый запуск: вопрос про объяснение
+        tap("Не надо, разберусь")
+        waitFor("Полка пустая")
+    }
 
     private fun startForm(name: String) {
         tap("Добавить чай")

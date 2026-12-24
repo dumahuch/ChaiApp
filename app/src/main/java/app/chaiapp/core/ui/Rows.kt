@@ -201,10 +201,11 @@ fun StepRow(
     onLess: () -> Unit,
     onMore: () -> Unit,
     onType: (() -> Unit)?,
+    modifier: Modifier = Modifier,
     first: Boolean = false,
 ) {
     SplitRow(
-        modifier = Modifier.topLine(!first).heightIn(min = ChaiSize.touch).padding(vertical = ChaiSpace.s2),
+        modifier = modifier.topLine(!first).heightIn(min = ChaiSize.touch).padding(vertical = ChaiSpace.s2),
         leftMin = 100.dp,
         left = { Text(title, style = ChaiType.body, color = ChaiColors.ink) },
         right = {
@@ -246,9 +247,15 @@ private fun Modifier.dottedUnderline() = drawBehind {
 
 /** Строка пролива: рисунок, подпись, время. */
 @Composable
-fun InfusionRow(first: Boolean, picture: @Composable () -> Unit, label: @Composable () -> Unit, time: @Composable () -> Unit) {
+fun InfusionRow(
+    first: Boolean,
+    picture: @Composable () -> Unit,
+    label: @Composable () -> Unit,
+    time: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Row(
-        Modifier.fillMaxWidth().topLine(!first).heightIn(min = ChaiSize.touch).padding(vertical = ChaiSpace.s1),
+        modifier.fillMaxWidth().topLine(!first).heightIn(min = ChaiSize.touch).padding(vertical = ChaiSpace.s1),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s3),
     ) {
