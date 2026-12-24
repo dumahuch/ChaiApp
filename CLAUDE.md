@@ -23,7 +23,7 @@
 ## Сборка и запуск
 - `build.bat`: тесты, снимки, сборка, проверка кода; итог в `results/` (`summary.txt`, `build.log`)
 - `release.bat`: выпуск `results/ChaiApp-<версия>.apk` ключом из `..\ChaiApp-keys` (вне проекта, пароль у Димы)
-- `emulator.bat`: то же и проверка на эмуляторе; итог в `results/emulator/report.txt`
+- `emulator.bat`: проверка на эмуляторе (сборка, только если код новее готовой); итог в `results/emulator/report.txt`
 
 ## Карта документов
 - `docs/data.md`: база, рецепт и поправки, остаток, фотографии

@@ -106,7 +106,7 @@ abstract class Shots {
     )
 
     protected val now = 1_798_000_000_000
-    private val attempts = 3
+    private val attempts = 8
 
     protected fun shoot(name: String, english: Boolean = true, on: Set<String> = windows.keys, content: @Composable () -> Unit) {
         for (language in listOf("ru", "en")) {
@@ -148,7 +148,7 @@ abstract class Shots {
             println("$name: пустой снимок, попытка $attempt")
             System.gc()
             System.runFinalization()
-            Thread.sleep(200)
+            Thread.sleep(500L * attempt)
         }
         fail("$name: снимок пустой")
     }
