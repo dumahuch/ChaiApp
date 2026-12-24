@@ -190,7 +190,7 @@ class BackupTest {
         photos.file("one.jpg").delete()
         backup.apply(read())
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(photos.file("one.jpg").path, bounds)
+        photos.file("one.jpg").inputStream().use { BitmapFactory.decodeStream(it, null, bounds) }
         assertEquals(1280, bounds.outWidth)
 
         // Прежние данные сохраняются без потерь

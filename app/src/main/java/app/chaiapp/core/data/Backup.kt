@@ -140,8 +140,7 @@ class Backup(
 
     /** Крупный снимок уходит в копию уменьшенным, без сведений о месте съёмки. False: уменьшать незачем. */
     private fun shrunk(photo: File, out: OutputStream): Boolean {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(photo.path, bounds)
+        val bounds = boundsOf(photo)
         if (max(bounds.outWidth, bounds.outHeight) <= COPY_SIDE) return false
         val bitmap = runCatching {
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(photo)) { decoder, info, _ ->
@@ -153,9 +152,15 @@ class Backup(
         return bitmap.compress(Bitmap.CompressFormat.JPEG, COPY_QUALITY, out).also { bitmap.recycle() }
     }
 
+    /** Размеры снимка без загрузки. Через поток: он закрывается сразу, и файл можно удалить или заменить. */
+    private fun boundsOf(photo: File) = BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { bounds ->
+        photo.inputStream().use { BitmapFactory.decodeStream(it, null, bounds) }
+    }
+
     private fun unpack(file: File): Incoming {
         staging.deleteRecursively()
-        val folder = File(staging, now().toString())
+        // Имя всегда новое: остаток прошлой попытки не должен мешать следующей
+        val folder = File(staging, "${now()}-${System.nanoTime()}")
         try {
             if (!folder.mkdirs()) throw IOException("нет временной папки")
             ZipFile(file).use { zip ->
@@ -175,9 +180,7 @@ class Backup(
                     val photo = File(folder, name)
                     photo.outputStream().use { total += extract(zip, entry, it, MAX_PHOTO) }
                     if (total > MAX_FILE) throw BadBackup("слишком большая")
-                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeFile(photo.path, bounds)
-                    if (bounds.outWidth <= 0) throw BadBackup("вместо снимка не картинка")
+                    if (boundsOf(photo).outWidth <= 0) throw BadBackup("вместо снимка не картинка")
                 }
                 return Incoming(snapshot, folder)
             }

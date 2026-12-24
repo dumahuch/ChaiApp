@@ -80,6 +80,11 @@ try {
         Start-Sleep -Seconds 3
     }
 
+    # A fresh install asks about the tour first: take a picture and say no
+    Open-App 'en-US'
+    $no = (Screen-Xml).SelectNodes('//node') | Where-Object { $_.text -like 'No thanks*' } | Select-Object -First 1
+    if ($no) { Shot 'hello'; Tap-Text $no.text }
+
     # 1. Home screen: two languages, big font, narrow window
     Open-App 'ru-RU'; Shot 'home-ru'
     A shell settings put system font_scale 2.0 | Out-Null
