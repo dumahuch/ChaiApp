@@ -5,6 +5,7 @@ import app.chaiapp.R
 import app.chaiapp.core.data.Brew
 import app.chaiapp.core.data.TeaFull
 import app.chaiapp.core.data.TeaRepository
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -15,7 +16,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 
@@ -67,9 +68,14 @@ class Brewing(
 
     init {
         main.launch {
-            mutable.value = runCatching { repository.brewSession() }.getOrNull()?.let { BrewSession.fromJson(it, clock) }
-            // Пишется последнее состояние: быстрые нажатия не ждут базу
-            background.launch { mutable.drop(1).collect { repository.saveBrewSession(it?.toJson(clock)) } }
+            val kept = runCatching { repository.brewSession() }.getOrNull()?.let { BrewSession.fromJson(it, clock) }
+            mutable.value = kept
+            // Пишется последнее состояние: быстрые нажатия не ждут базу. Место кончилось: таймер всё равно идёт
+            background.launch {
+                mutable.dropWhile { it === kept }.collect { session ->
+                    runCatching { repository.saveBrewSession(session?.toJson(clock)) }.onFailure { if (it is CancellationException) throw it }
+                }
+            }
             mutableReady.value = true
             loaded.complete(Unit)
         }
@@ -77,6 +83,7 @@ class Brewing(
 
     fun onVisible() {
         visible = true
+        BrewTimerService.hideDone(app)
         main.launch {
             loaded.await()
             settle()
@@ -128,7 +135,7 @@ class Brewing(
         val before = mutable.value ?: return null
         if (before.done) return null
         val after = before.skip(clock)
-        set(after)
+        set(after.copy(finished = false))
         return (after.log - before.log.keys).entries.firstOrNull()?.toPair()
     }
 
@@ -140,8 +147,13 @@ class Brewing(
             drop()
             return false
         }
-        set(session)
+        set(session.copy(finished = true))
         return true
+    }
+
+    /** Запомнить набранное на экране оценки. */
+    fun jot(rating: Int, note: String) {
+        mutable.value = mutable.value?.copy(rating = rating, note = note)
     }
 
     fun drop() = set(null)
@@ -158,9 +170,9 @@ class Brewing(
     }.await()
 
     private suspend fun closeForgotten(session: BrewSession) {
-        if (session.brewed == 0) return drop()
         if (recording) return
-        write(session, session.touchedAt, 0, "", partial = false, auto = true)
+        if (session.result(clock, session.finished).isEmpty()) return drop()
+        write(session, session.touchedAt, session.rating, session.note, partial = session.finished, auto = true)
         noteChannel.trySend(BrewNote.AutoSaved(session.teaName))
     }
 
@@ -203,7 +215,7 @@ class Brewing(
         settle()
         val before = mutable.value ?: return
         val after = change(before)
-        if (after != before) set(after)
+        if (after != before) set(after.copy(finished = false))
     }
 
     private fun set(session: BrewSession?) {

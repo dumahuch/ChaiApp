@@ -50,6 +50,8 @@ class BrewTimerService : Service() {
             BrewTimer.set(TimerState.Idle)
             return START_NOT_STICKY
         }
+        // Прежняя служба могла закрыться уже после нового запуска и сбросить отметку
+        active = true
         createChannels()
         // Время вышло, пока служба запускалась: Android всё равно ждёт от неё уведомления, а звонок идёт сразу
         val endAt = intent.getLongExtra(EXTRA_END_AT, 0)
@@ -188,6 +190,9 @@ class BrewTimerService : Service() {
         } catch (_: IllegalStateException) {
             false
         }
+
+        /** Приложение открыли: «Пора сливать» в шторке больше не нужно. */
+        fun hideDone(context: Context) = context.getSystemService(NotificationManager::class.java).cancel(ID_DONE)
 
         /**
          * Остановка идёт той же дорогой, что и запуск, и поэтому всегда приходит после него.

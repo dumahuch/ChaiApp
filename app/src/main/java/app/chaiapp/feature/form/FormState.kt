@@ -172,7 +172,7 @@ data class FormState(
             rinseSec = if (rinses > 0) get(Field.RinseSec).trim().toWhole() ?: 5 else 0,
             restSec = if (rinses > 0) get(Field.Rest).trim().toWhole() ?: 0 else 0,
             gongfu = parseSeconds(get(Field.Gongfu)).orEmpty(),
-            gongfuNotes = get(Field.GongfuNotes).split('\n').map { it.trim() }.dropLastWhile { it.isEmpty() },
+            gongfuNotes = get(Field.GongfuNotes).split('\n').map { it.trim() }.take(MAX_INFUSIONS).dropLastWhile { it.isEmpty() },
             western = parseSeconds(get(Field.Western)).orEmpty(),
             gongfuRatio = parseNumber(get(Field.GongfuRatio)),
             westernRatio = parseNumber(get(Field.WesternRatio)),

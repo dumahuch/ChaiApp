@@ -250,7 +250,9 @@ private fun BrewNotes(brewing: Brewing, nav: NavHostController, snack: SnackCont
                         }
                     }
                     is BrewNote.AutoSaved -> {
-                        if (nav.currentDestination?.route == TIMER) nav.toHome(Tab.Diary)
+                        // Оценку записи из дневника не закрываем, она про другое чаепитие
+                        val rating = nav.currentDestination?.route == RATE && nav.currentBackStackEntry?.arguments?.getString("brew") == null
+                        if (rating || nav.currentDestination?.route == TIMER) nav.toHome(Tab.Diary)
                         snack.show(resources.getString(R.string.brew_auto_saved, note.teaName))
                     }
                     BrewNote.NoSound -> snack.show(resources.getString(R.string.timer_no_sound))
@@ -663,7 +665,9 @@ private fun TimerRoute(nav: NavHostController) {
             },
             onAnother = brewing::another,
             onFinish = {
-                if (brewing.finish()) {
+                if (nav.currentDestination?.route != TIMER) {
+                    // Второе касание, пока экран уже уходит
+                } else if (brewing.finish()) {
                     nav.navigate("rate") { popUpTo(TIMER) { inclusive = true } }
                 } else {
                     snack.show(resources.getString(R.string.brew_nothing))
@@ -712,9 +716,12 @@ private fun RateRoute(nav: NavHostController, model: RateViewModel = viewModel(f
     }
     val brewMore = { nav.navigate(TIMER) { popUpTo(RATE) { inclusive = true } } }
     val saveEdit = {
-        val undo = model.saveEdit()
-        nav.close()
-        snack.show(resources.getString(R.string.saved), resources.getString(R.string.undo), undo)
+        // Второе касание во время ухода закрыло бы и экран под этим
+        if (nav.currentDestination?.route == RATE) {
+            val undo = model.saveEdit()
+            nav.close()
+            snack.show(resources.getString(R.string.saved), resources.getString(R.string.undo), undo)
+        }
     }
     // «Назад» ничего не теряет: новое чаепитие возвращается к таймеру, правка записи сохраняется
     BackHandler(isNew || model.changed) { if (isNew) brewMore() else saveEdit() }

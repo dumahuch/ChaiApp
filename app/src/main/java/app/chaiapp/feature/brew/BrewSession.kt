@@ -76,6 +76,11 @@ data class BrewSession(
     val touchedAt: Long = 0,
     /** Повтор записи дневника: поправки времени этому чаю не запоминаются. */
     val once: Boolean = false,
+    /** Нажали «Закончить», осталось оценить: начатый пролив тоже считается. */
+    val finished: Boolean = false,
+    /** Набранное на экране оценки. Хранится здесь, чтобы не пропало, если Android закроет приложение. */
+    val rating: Int = 0,
+    val note: String = "",
 ) {
     val step: BrewStep get() = steps[at]
     val next: BrewStep? get() = steps.getOrNull(at + 1)
@@ -176,6 +181,9 @@ data class BrewSession(
         put("adjusted", adjusted)
         put("touchedAt", touchedAt)
         put("once", once)
+        put("finished", finished)
+        put("rating", rating)
+        put("note", note)
         put(
             "steps",
             JSONArray().apply {
@@ -250,6 +258,9 @@ data class BrewSession(
                 adjusted = json.getBoolean("adjusted"),
                 touchedAt = json.getLong("touchedAt"),
                 once = json.optBoolean("once"),
+                finished = json.optBoolean("finished"),
+                rating = json.optInt("rating"),
+                note = json.optString("note"),
             ).also { it.step }
         }.getOrNull()
     }

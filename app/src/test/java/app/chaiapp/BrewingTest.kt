@@ -214,4 +214,53 @@ class BrewingTest {
         // Начатое молча не заменяется
         assertTrue(onMain { brewing.again(entry) } is BrewOpening.Busy)
     }
+
+    @Test
+    fun typedRatingSurvivesTheNight() {
+        val tea = fill().getValue("Шу «Мэнхай»")
+        val first = brewing()
+        first.brewFirst(tea)
+        val rated = runBlocking { repository.tea(tea)!!.tea.ratingCount }
+        assertTrue(first.finish())
+        first.jot(4, "мёд и дерево")
+        until("запись") { savedText()?.contains("мёд") == true }
+        // Экран оценки оставили на ночь, Android закрыл приложение
+        skew += 9 * HOUR
+        val second = brewing()
+        second.onVisible()
+        until("само записалось") { second.session.value == null }
+        val entry = runBlocking { repository.diary.first().single().brew }
+        assertEquals(4 to "мёд и дерево", entry.rating to entry.note)
+        assertEquals(rated + 1, runBlocking { repository.tea(tea)!!.tea.ratingCount })
+    }
+
+    @Test
+    fun finishedHalfwayInfusionIsNotLost() {
+        val tea = fill().getValue("Шу «Мэнхай»")
+        val first = brewing()
+        assertTrue(onMain { first.open(tea) } is BrewOpening.Ready)
+        first.skip()
+        first.skip()
+        first.start()
+        pass(6)
+        assertTrue(first.finish())
+        until("запись") { savedText()?.contains("\"finished\":true") == true }
+        skew += 9 * HOUR
+        val second = brewing()
+        second.onVisible()
+        until("само записалось") { second.session.value == null }
+        assertEquals(listOf(6), runBlocking { repository.diary.first().single().brew.seconds })
+    }
+
+    @Test
+    fun brewingOnAfterRatingScreenIsNotFinished() {
+        val tea = fill().getValue("Шу «Мэнхай»")
+        val brewing = brewing()
+        brewing.brewFirst(tea)
+        brewing.finish()
+        brewing.jot(5, "ещё налью")
+        brewing.advance()
+        assertFalse(brewing.session.value!!.finished)
+        assertEquals("набранное ждёт следующей оценки", "ещё налью", brewing.session.value!!.note)
+    }
 }

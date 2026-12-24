@@ -13,15 +13,16 @@ import app.chaiapp.core.tea.Vessel
 import app.chaiapp.core.tea.WaterStage
 import app.chaiapp.core.tea.averageRating
 import java.math.RoundingMode
+import java.text.DecimalFormatSymbols
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-/** Число без лишних нулей, с запятой или точкой по языку приложения. */
+/** Число без лишних нулей, с запятой или точкой по языку приложения. Цифры всегда 0–9: форма читает их обратно. */
 fun numberText(value: Double, locale: Locale, digits: Int = 2): String =
-    NumberFormat.getNumberInstance(locale).apply {
+    NumberFormat.getNumberInstance(if (DecimalFormatSymbols.getInstance(locale).zeroDigit == '0') locale else Locale.ENGLISH).apply {
         maximumFractionDigits = digits
         isGroupingUsed = false
         roundingMode = RoundingMode.HALF_UP

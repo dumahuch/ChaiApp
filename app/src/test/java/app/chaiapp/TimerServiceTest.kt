@@ -89,4 +89,15 @@ class TimerServiceTest {
         val done = shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.first { it.channelId == "brew_done" }
         assertEquals("Мэнхай, пролив 3 из 9", done.extras.getString("android.text"))
     }
+
+    @Test
+    fun ringNoteGoesAwayWhenTheAppIsOpened() {
+        startService(3)
+        pass(4)
+        val manager = shadowOf(context.getSystemService(NotificationManager::class.java))
+        assertTrue(manager.allNotifications.any { it.channelId == "brew_done" })
+        (context as ChaiApplication).brewing.onVisible()
+        pass(1)
+        assertTrue("«Пора сливать» не висит в шторке", manager.allNotifications.none { it.channelId == "brew_done" })
+    }
 }

@@ -104,16 +104,25 @@ class Backup(
         guard(BackupFailed.Reason.Unwritable) {
             if (keep) {
                 val next = File(previous.path + ".tmp")
-                next.outputStream().use { write(it, current, shrink = false) }
-                if (!next.renameTo(previous)) throw IOException("не переименовать")
+                try {
+                    next.outputStream().use { write(it, current, shrink = false) }
+                    if (!next.renameTo(previous)) throw IOException("не переименовать")
+                } finally {
+                    // Не хватило места: обрывок не должен занимать последнее
+                    next.delete()
+                }
                 previous.setLastModified(now())
             }
             incoming.folder.listFiles()?.forEach { photo ->
                 val target = repository.photos.file(photo.name)
                 if (!target.exists()) {
                     val part = File(target.path + ".part")
-                    photo.copyTo(part, overwrite = true)
-                    if (!part.renameTo(target)) throw IOException("не переименовать")
+                    try {
+                        photo.copyTo(part, overwrite = true)
+                        if (!part.renameTo(target)) throw IOException("не переименовать")
+                    } finally {
+                        part.delete()
+                    }
                 }
             }
         }
@@ -130,7 +139,8 @@ class Backup(
             zip.closeEntry()
             for (name in snapshot.photoNames.filter(PHOTO_NAME::matches)) {
                 val photo = repository.photos.file(name)
-                if (!photo.isFile) continue
+                // Битый снимок пропускаем: из-за него при восстановлении не приняли бы всю копию
+                if (!photo.isFile || boundsOf(photo).outWidth <= 0) continue
                 zip.putNextEntry(ZipEntry(PHOTOS + name))
                 if (!shrink || !shrunk(photo, zip)) photo.inputStream().use { it.copyTo(zip) }
                 zip.closeEntry()

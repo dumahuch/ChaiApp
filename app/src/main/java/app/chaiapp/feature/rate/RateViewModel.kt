@@ -68,6 +68,9 @@ class RateViewModel(
         brewing.ready.first { it }
         val session = brewing.session.value ?: return null
         val tea = repository.tea(session.teaId)?.tea ?: return null
+        // Возвращались к проливам или приложение закрыл Android: набранное ждёт в самом чаепитии
+        if (saved.get<Int>("rating") == null) rating = session.rating
+        if (saved.get<String>("note") == null) note = session.note
         val infusions = session.result(brewing.clock, partial = true).count { it > 0 }
         return RateSubject(tea.name, tea.type, session.grams ?: 0.0, session.vessel, session.volume, infusions)
     }
@@ -84,11 +87,17 @@ class RateViewModel(
     fun setStars(value: Int) {
         rating = value
         saved["rating"] = value
+        jot()
     }
 
     fun setText(value: String) {
         note = value.take(NOTE_MAX)
         saved["note"] = note
+        jot()
+    }
+
+    private fun jot() {
+        if (brewId == null && !saving) brewing.jot(rating, note)
     }
 
     /** Записать новое чаепитие. [onDone] получает чай с новым остатком. */

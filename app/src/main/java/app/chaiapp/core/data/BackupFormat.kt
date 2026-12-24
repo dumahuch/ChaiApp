@@ -14,6 +14,9 @@ private const val APP = "ChaiApp"
 private const val MAX_TEXT = 100_000
 private const val MAX_LIST = 200
 
+/** С 1970 до 9999 года. */
+private val TIMES = 0..253_402_300_799_999L
+
 /** Имя своего снимка. Всё прочее в копии не принимается: по имени строится путь к файлу. */
 val PHOTO_NAME = Regex("[A-Za-z0-9_-]{1,64}\\.jpg")
 
@@ -207,6 +210,10 @@ private fun check(snapshot: Snapshot) = with(snapshot) {
     need(settings.map { it.name }.toSet().size == settings.size) { "повтор настройки" }
     need(settings.all { it.name != TeaRepository.CURRENCY || it.value.length <= 8 }) { "валюта" }
     need(photoNames.all(PHOTO_NAME::matches)) { "имя снимка" }
+    // Только то, от чего приложение зависло бы или упало: обычные пределы полей проверяет форма
+    need(teas.all { it.rinses in 0..MAX_LIST && minOf(it.gaiwanVolume, it.yixingVolume, it.westernVolume) > 0 && it.createdAt in TIMES }) { "числа: чаи" }
+    need(packs.all { it.grams >= 0 && it.left >= 0 }) { "числа: пачки" }
+    need(brews.all { it.volume > 0 && it.grams >= 0 && it.rating in 0..5 && it.at in TIMES }) { "числа: записи" }
 }
 
 private fun <T> array(items: List<T>, fill: JSONObject.(T) -> Unit): JSONArray =

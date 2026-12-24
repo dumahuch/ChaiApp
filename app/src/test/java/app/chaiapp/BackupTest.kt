@@ -286,4 +286,30 @@ class BackupTest {
         val error = refuses<BackupFailed> { backup.read(Uri.fromFile(File(context.cacheDir, "нет.zip"))) }
         assertEquals(BackupFailed.Reason.Unreadable, error.reason)
     }
+
+    @Test
+    fun brokenOwnPhotoDoesNotSpoilTheWholeCopy() = runBlocking {
+        // Телефон выключился на записи снимка: файл есть, а картинки в нём нет
+        photos.file("one.jpg").writeBytes(ByteArray(0))
+        photos.file("two.jpg").writeText("обрывок")
+        export()
+        assertEquals(sorted(original), sorted(read().snapshot))
+    }
+
+    @Test
+    fun absurdNumbersAreRefused() = runBlocking {
+        val brew = original.brews.first()
+        val bad = listOf(
+            original.copy(teas = listOf(tea.copy(rinses = 1_000_000_000), gone)),
+            original.copy(teas = listOf(tea.copy(yixingVolume = 0), gone)),
+            original.copy(packs = listOf(Pack(2, 3, -5.0, 1.0))),
+            original.copy(brews = listOf(brew.copy(rating = 1_000_000))),
+            original.copy(brews = listOf(brew.copy(volume = 0))),
+            original.copy(brews = listOf(brew.copy(at = Long.MAX_VALUE))),
+        )
+        for (snapshot in bad) {
+            zip(manifest(snapshot))
+            rejected<BadBackup>()
+        }
+    }
 }

@@ -16,6 +16,7 @@ import app.chaiapp.core.data.TeaRepository
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.ui.appLocale
 import app.chaiapp.core.ui.numberText
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -44,6 +45,7 @@ class FormViewModel(private val app: Application, private val repository: TeaRep
     /** Поле с ошибкой, к которому надо подвинуть экран. */
     var jumpTo by mutableStateOf<Field?>(null)
     private var saving = false
+    private var photoJob: Job? = null
 
     val currency: StateFlow<String> = repository.currency.stateIn(viewModelScope, SharingStarted.Eagerly, TeaRepository.DEFAULT_CURRENCY)
 
@@ -83,7 +85,7 @@ class FormViewModel(private val app: Application, private val repository: TeaRep
 
     fun importPhoto(uri: Uri) {
         importing = true
-        viewModelScope.launch {
+        photoJob = viewModelScope.launch {
             val name = repository.photos.import(uri)
             importing = false
             if (name == null) photoFailed = true else change { it.copy(photo = name, touched = true) }
@@ -100,12 +102,19 @@ class FormViewModel(private val app: Application, private val repository: TeaRep
         if (saving) return
         saving = true
         viewModelScope.launch {
-            val id = repository.saveTea(teaId, checked.draftId) { old, now -> checked.toTea(old, now) to checked.toPacks(old?.packs.orEmpty(), currency.value) }
+            val ready = checked.copy(photo = photoWhenLoaded())
+            val id = repository.saveTea(teaId, ready.draftId) { old, now -> ready.toTea(old, now) to ready.toPacks(old?.packs.orEmpty(), currency.value) }
             finish(if (teaId == null) FormResult.Added(id) else FormResult.Saved)
         }
     }
 
-    fun keepDraft() = closing { repository.saveDraft(it.draftId, it.toJson()) }
+    /** Снимок ещё пережимается: сохранять без него нельзя, он бы молча пропал. */
+    private suspend fun photoWhenLoaded(): String? {
+        photoJob?.join()
+        return form?.photo
+    }
+
+    fun keepDraft() = closing { repository.saveDraft(it.draftId, it.copy(photo = photoWhenLoaded()).toJson()) }
     fun discard() = closing { form -> form.draftId?.let { repository.deleteDraft(it) } }
 
     private fun closing(block: suspend (FormState) -> Unit) {
