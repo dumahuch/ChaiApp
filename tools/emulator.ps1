@@ -93,7 +93,7 @@ try {
 
     # Shelf with sample teas and a tea card
     Open-App 'en-US'
-    Tap-Text 'Diary'; Tap-Text 'Test stand'; Tap-Text 'Eight sample teas'
+    Tap-Text 'Diary'; Tap-Text 'Settings'; Tap-Text 'Test stand'; Tap-Text 'Eight sample teas'
     Open-App 'ru-RU'; Shot 'shelf-ru'
     A shell input tap 300 900 | Out-Null
     Start-Sleep -Seconds 2; Shot 'card-ru'
@@ -104,7 +104,7 @@ try {
 
     function Run-Timer([string]$name, [bool]$screenOff) {
         Open-App 'en-US'
-        Tap-Text 'Diary'; Tap-Text 'Test stand'; Tap-Text 'Test screen'
+        Tap-Text 'Diary'; Tap-Text 'Settings'; Tap-Text 'Test stand'; Tap-Text 'Test screen'
         A logcat -c | Out-Null
         Tap-Text '10 s'
         A shell input keyevent 3 | Out-Null
@@ -128,6 +128,31 @@ try {
     }
     Run-Timer 'screen-on' $false
     Run-Timer 'screen-off' $true
+
+    # 3. Settings, then a copy through the system file picker and a restore of that same file
+    try {
+        Open-App 'en-US'
+        Tap-Text 'Diary'; Tap-Text 'Settings'; Shot 'settings'
+        Tap-Text 'Backup'; Shot 'backup'
+        Tap-Text 'Save a copy'; Start-Sleep -Seconds 2
+        Tap-Text 'Save'; Start-Sleep -Seconds 4
+        Shot 'backup-saved'
+        $name = @(A shell ls -t /sdcard/Download) | ForEach-Object { "$_".Trim() } |
+            Where-Object { $_ -like 'ChaiApp-*.zip' } | Select-Object -First 1
+        if (-not $name) { throw 'No copy file in Downloads.' }
+        Note "Backup saved: $name, $("$(A shell stat -c %s /sdcard/Download/$name)".Trim()) bytes"
+        Tap-Text 'Restore'; Start-Sleep -Seconds 2
+        Tap-Text $name; Start-Sleep -Seconds 4
+        Shot 'restore-ask'
+        Tap-Text 'Restore'; Start-Sleep -Seconds 6
+        Shot 'restored'
+        $back = (Screen-Xml).SelectNodes('//node') | Where-Object { $_.text -eq 'Bring back previous data' } | Select-Object -First 1
+        if ($back) { Note 'Restore: done' } else { Note 'Restore: NOT CONFIRMED' }
+    }
+    catch {
+        Note "Backup check: ERROR: $($_.Exception.Message)"
+        Shot 'backup-error'
+    }
 
     $crash = @(A logcat -d -b crash | Select-String -Pattern 'app\.chaiapp')
     Note "Crashes: $($crash.Count)"
