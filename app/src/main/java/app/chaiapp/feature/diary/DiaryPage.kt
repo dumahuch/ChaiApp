@@ -60,10 +60,12 @@ fun LazyListScope.diaryPage(
     onRate: (Long) -> Unit,
     /** Null: вся история; иначе сразу с выбранным днём. */
     onHistory: (LocalDate?) -> Unit,
+    /** Питомцы выключены: жабы нет, дневник начинается с недели. */
+    pets: Boolean = true,
 ) {
     val week = lastWeek(dayOf(now))
     val days = byDay(brews)
-    item("toad") { ToadCard(toad) }
+    if (pets) item("toad") { ToadCard(toad) }
     item("week") { WeekCard(week, days, onHistory) }
     val recent = brews.filter { dayOf(it.brew.at) >= week.first() }
     if (recent.isEmpty()) {

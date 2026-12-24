@@ -82,6 +82,7 @@ import app.chaiapp.core.ui.ChaiRow
 import app.chaiapp.core.ui.ChaiSearch
 import app.chaiapp.core.ui.ChaiSheet
 import app.chaiapp.core.ui.EmptyState
+import app.chaiapp.core.ui.LocalPets
 import app.chaiapp.core.ui.NavItem
 import app.chaiapp.core.ui.Pet
 import app.chaiapp.core.ui.PickRow
@@ -121,7 +122,7 @@ class ShelfActions(
     val onRate: (Long) -> Unit = {},
     /** Null: вся история; иначе сразу с выбранным днём. */
     val onHistory: (LocalDate?) -> Unit = {},
-    val onStand: (() -> Unit)? = null,
+    val onSettings: () -> Unit = {},
 )
 
 private enum class HomeSheet { Sort, Quick }
@@ -219,7 +220,7 @@ private fun Shelf(ui: ShelfUi, typed: String, photo: (String) -> File, now: Long
             ScreenTitle(stringResource(R.string.title_teas), Modifier.padding(horizontal = ChaiSpace.s4))
             EmptyState(
                 stringResource(R.string.shelf_empty),
-                stringResource(R.string.shelf_empty_text),
+                stringResource(if (LocalPets.current) R.string.shelf_empty_text else R.string.shelf_empty_text_plain),
                 picture = { Pet(R.drawable.pet_cat, 300.dp, stringResource(R.string.cat_shelf), live = R.raw.cat_live) },
                 action = { ChaiButton(stringResource(R.string.add_tea), actions.onAdd, kind = ChaiButtonKind.Second, icon = R.drawable.ic_plus) },
             )
@@ -351,7 +352,7 @@ private fun DraftCard(draft: DraftItem, photo: (String) -> File, onClick: () -> 
 @Composable
 private fun NothingHere(ui: ShelfUi, archive: Boolean) {
     val (title, text) = when {
-        ui.searching -> R.string.search_none to R.string.search_none_text
+        ui.searching -> R.string.search_none to if (LocalPets.current) R.string.search_none_text else R.string.search_none_text_plain
         archive -> R.string.archive_empty to R.string.archive_empty_text
         ui.total == 0 -> R.string.shelf_empty to R.string.shelf_drafts_only
         else -> R.string.shelf_all_archived to R.string.shelf_all_archived_text
@@ -371,6 +372,7 @@ private fun NothingHere(ui: ShelfUi, archive: Boolean) {
 
 @Composable
 private fun Diary(brews: List<BrewFull>, toad: Int, photo: (String) -> File, now: Long, bottom: Dp, actions: ShelfActions) {
+    val pets = LocalPets.current
     LazyColumn(
         Modifier.fillMaxSize().padding(sidePadding()),
         contentPadding = PaddingValues(
@@ -383,13 +385,13 @@ private fun Diary(brews: List<BrewFull>, toad: Int, photo: (String) -> File, now
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         item("title") { DiaryTitle(actions, Modifier.widthIn(max = ChaiSize.contentMax)) }
-        diaryPage(brews, toad, now, photo, actions.onEntry, actions.onRate, actions.onHistory)
+        diaryPage(brews, toad, now, photo, actions.onEntry, actions.onRate, actions.onHistory, pets)
     }
 }
 
 @Composable
 private fun DiaryTitle(actions: ShelfActions, modifier: Modifier = Modifier) = ScreenTitle(stringResource(R.string.title_diary), modifier) {
-    actions.onStand?.let { ChaiIconButton(R.drawable.ic_settings, stringResource(R.string.stand_title), it) }
+    ChaiIconButton(R.drawable.ic_settings, stringResource(R.string.settings_title), actions.onSettings)
 }
 
 @Composable

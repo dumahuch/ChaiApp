@@ -3,7 +3,7 @@
 - `tools/build.ps1` (`build.bat`): тесты, сборка, Lint; складывает всё в `results/`, при успехе делает коммит
 - `tools/emulator.ps1` (`emulator.bat`): свой эмулятор на порту 5580 без записи; телефон не трогает
 - `tools/common.ps1`: поиск Java из Android Studio и Android SDK
-- Тесты: `app/src/test`: `RecipeTest` (расчёты, форма, полка), `BrewSessionTest` (чаепитие по шагам), `BrewingTest` (чаепитие с базой: выгрузка, забытый чай), `RepositoryTest` (настоящая база), `FlowTest` (всё приложение нажатиями), `ScreenshotTest` (снимки), `LogicTest`, `DiaryTest` (расчёты дневника, перенос базы), `TimerServiceTest`, `DesignRulesTest`
+- Тесты: `app/src/test`: `RecipeTest` (расчёты, форма, полка), `BrewSessionTest` (чаепитие по шагам), `BrewingTest` (чаепитие с базой: выгрузка, забытый чай), `RepositoryTest` (настоящая база), `BackupTest` (копия и восстановление, испорченные файлы), `FlowTest` (всё приложение нажатиями), `ScreenshotTest` (снимки), `LogicTest`, `DiaryTest` (расчёты дневника, перенос базы), `TimerServiceTest`, `DesignRulesTest`
 
 Подводные камни:
 - Скрипты PowerShell только латиницей, концы строк CRLF

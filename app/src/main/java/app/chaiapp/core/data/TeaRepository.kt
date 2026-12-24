@@ -14,9 +14,52 @@ import app.chaiapp.core.tea.survivingTweaks
 import app.chaiapp.core.tea.volume
 import app.chaiapp.core.tea.withVolume
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 enum class SortOrder { Recent, Name, Rating }
+
+/** Звук конца шага. Первый стоит с самого начала. */
+enum class TimerSound { Chime, Bowl, Drop }
+
+/** Настройки и сведения о последней копии. */
+data class Prefs(
+    val sound: TimerSound = TimerSound.Chime,
+    /** Звонить и тогда, когда телефон в беззвучном режиме. */
+    val silent: Boolean = true,
+    val pets: Boolean = true,
+    val currency: String = TeaRepository.DEFAULT_CURRENCY,
+    val copiedAt: Long? = null,
+    val copiedBytes: Long = 0,
+) {
+    companion object {
+        fun of(settings: List<Setting>): Prefs {
+            val saved = settings.associate { it.name to it.value }
+            return Prefs(
+                sound = TimerSound.entries.firstOrNull { it.name == saved[TeaRepository.SOUND] } ?: TimerSound.Chime,
+                silent = saved[TeaRepository.SILENT] != "0",
+                pets = saved[TeaRepository.PETS] != "0",
+                currency = saved[TeaRepository.CURRENCY] ?: TeaRepository.DEFAULT_CURRENCY,
+                copiedAt = saved[TeaRepository.COPIED_AT]?.toLongOrNull(),
+                copiedBytes = saved[TeaRepository.COPIED_BYTES]?.toLongOrNull() ?: 0,
+            )
+        }
+    }
+}
+
+/** Всё, что уходит в резервную копию и возвращается из неё. */
+data class Snapshot(
+    val teas: List<Tea>,
+    val packs: List<Pack>,
+    val tweaks: List<Tweak>,
+    val brews: List<Brew>,
+    val drafts: List<Draft>,
+    val settings: List<Setting>,
+) {
+    /** Чаи, которые человек видит: удалённые остаются только ради дневника. */
+    val shownTeas: Int get() = teas.count { it.status != TeaStatus.Gone }
+    val isEmpty: Boolean get() = teas.isEmpty() && drafts.isEmpty()
+}
 
 /** Все данные приложения. Каждое изменение идёт одной операцией базы: либо целиком, либо никак. */
 class TeaRepository(private val db: ChaiDatabase, val photos: PhotoStore, private val now: () -> Long = System::currentTimeMillis) {
@@ -26,6 +69,49 @@ class TeaRepository(private val db: ChaiDatabase, val photos: PhotoStore, privat
     val drafts: Flow<List<Draft>> = dao.drafts()
     val sort: Flow<SortOrder> = dao.setting(SORT).map { saved -> SortOrder.entries.firstOrNull { it.name == saved } ?: SortOrder.Recent }
     val currency: Flow<String> = dao.setting(CURRENCY).map { it ?: DEFAULT_CURRENCY }
+
+    val prefs: Flow<Prefs> = dao.settings().map(Prefs::of).distinctUntilChanged()
+
+    suspend fun prefsNow(): Prefs = Prefs.of(dao.settingsNow())
+
+    suspend fun setSound(sound: TimerSound) = dao.putSetting(Setting(SOUND, sound.name))
+
+    suspend fun setSilent(on: Boolean) = dao.putSetting(Setting(SILENT, if (on) "1" else "0"))
+
+    suspend fun setPets(on: Boolean) = dao.putSetting(Setting(PETS, if (on) "1" else "0"))
+
+    /** Новые цены пойдут в этой валюте, прежние остаются в своей. */
+    suspend fun setCurrency(currency: String) = dao.putSetting(Setting(CURRENCY, currency))
+
+    suspend fun setCopied(bytes: Long) = db.withWriteTransaction {
+        dao.putSetting(Setting(COPIED_AT, now().toString()))
+        dao.putSetting(Setting(COPIED_BYTES, bytes.toString()))
+    }
+
+    /* Резервная копия */
+
+    /** Всё разом, одним согласованным слепком. */
+    suspend fun snapshot(): Snapshot = db.withWriteTransaction {
+        Snapshot(
+            dao.allTeas(), dao.allPacks(), dao.allTweaks(), dao.allBrews(), dao.allDrafts(),
+            dao.settingsNow().filter { it.name in COPIED_SETTINGS },
+        )
+    }
+
+    /** Заменить всё содержимым копии. Одна операция базы: либо целиком, либо всё остаётся как было. */
+    suspend fun restore(snapshot: Snapshot) = db.withWriteTransaction {
+        dao.deleteAllTeas()
+        dao.deleteAllDrafts()
+        // Начатое чаепитие ссылается на прежние номера чаёв
+        dao.deleteSetting(SESSION)
+        COPIED_SETTINGS.forEach { dao.deleteSetting(it) }
+        snapshot.settings.filter { it.name in COPIED_SETTINGS }.forEach { dao.putSetting(it) }
+        snapshot.teas.forEach { dao.insertTea(it) }
+        dao.insertPacks(snapshot.packs)
+        dao.putTweaks(snapshot.tweaks)
+        snapshot.brews.forEach { dao.insertBrew(it) }
+        snapshot.drafts.forEach { dao.putDraft(it) }
+    }
 
     fun watchTea(id: Long): Flow<TeaFull?> = dao.watchTea(id)
     fun brews(teaId: Long): Flow<List<Brew>> = dao.brews(teaId)
@@ -215,7 +301,7 @@ class TeaRepository(private val db: ChaiDatabase, val photos: PhotoStore, privat
 
     /** Снимки, оставшиеся от брошенных форм. */
     suspend fun cleanPhotos() {
-        val inDrafts = dao.draftForms().mapNotNull { Regex(""""photo":"([^"]+)"""").find(it)?.groupValues?.get(1) }
+        val inDrafts = dao.draftForms().mapNotNull(::draftPhoto)
         photos.clean((dao.photos() + inDrafts).toSet(), now())
     }
 
@@ -245,14 +331,22 @@ class TeaRepository(private val db: ChaiDatabase, val photos: PhotoStore, privat
     }
 
     companion object {
-        private const val SORT = "sort"
-        private const val CURRENCY = "currency"
+        internal const val SORT = "sort"
+        internal const val CURRENCY = "currency"
+        internal const val SOUND = "timer_sound"
+        internal const val SILENT = "timer_silent"
+        internal const val PETS = "pets"
+        internal const val COPIED_AT = "copied_at"
+        internal const val COPIED_BYTES = "copied_bytes"
         private const val SESSION = "session"
         private const val RING_ASKED = "ring_asked"
 
         /** Сколько чаепитий видела жаба. Удаление всей истории этот счёт не меняет, удаление одной записи убавляет. */
-        private const val TOAD = "toad"
+        internal const val TOAD = "toad"
         const val DEFAULT_CURRENCY = "€"
+
+        /** Эти настройки переезжают вместе с копией; остальное принадлежит этому телефону. */
+        val COPIED_SETTINGS = setOf(SORT, CURRENCY, SOUND, SILENT, PETS, TOAD)
 
         fun create(context: Context) = TeaRepository(ChaiDatabase.open(context), PhotoStore(context))
     }

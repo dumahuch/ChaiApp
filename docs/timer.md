@@ -3,6 +3,7 @@
 - `feature/brew/BrewSession.kt`: чаепитие шаг за шагом (старт, пауза, поправка, пропуск, ещё пролив, итог). Чистая логика, хранится как JSON
 - `feature/brew/Brewing.kt`: идущее чаепитие, одно на приложение (`ChaiApplication.brewing`); связывает логику, базу и службу
 - `feature/brew/BrewTimerService.kt`: служба отсчёта и звонка: `start(context, endAt, texts)`, `stop(context)`
+- `feature/brew/TimerSounds.kt`: три звука и проигрывание; в беззвучном режиме громкость будильника, если это включено
 - `feature/brew/TimerScreen.kt`: экран таймера, черепаха, шторка про уведомления, `sessionText` для кнопок
 - `feature/brew/TimerState.kt`: сведения о звонке для пробного экрана (опоздание, горел ли экран)
 - `feature/rate/`: оценка нового чаепития и правка записи дневника

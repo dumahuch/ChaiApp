@@ -8,7 +8,6 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.IBinder
 import android.os.PowerManager
@@ -17,6 +16,8 @@ import androidx.core.app.ServiceCompat
 import app.chaiapp.ChaiApplication
 import app.chaiapp.MainActivity
 import app.chaiapp.R
+import app.chaiapp.core.data.Prefs
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,8 +28,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Служба отсчёта. Запускается только с видимого экрана: тогда Android 17 разрешает ей звук
- * в фоне без права на точный будильник. Звук идёт по громкости будильника, поэтому слышен
- * и в беззвучном режиме. Процессор не засыпает, пока идёт отсчёт (WakeLock с пределом).
+ * в фоне без права на точный будильник. Звук и то, слышен ли он в беззвучном режиме, берутся
+ * из настроек. Процессор не засыпает, пока идёт отсчёт (WakeLock с пределом).
  */
 class BrewTimerService : Service() {
 
@@ -77,7 +78,7 @@ class BrewTimerService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun ring(endAt: Long) {
+    private suspend fun ring(endAt: Long) {
         val late = SystemClock.elapsedRealtime() - endAt
         val screenOn = getSystemService(PowerManager::class.java).isInteractive
         BrewTimer.set(TimerState.Done(late, screenOn))
@@ -86,14 +87,11 @@ class BrewTimerService : Service() {
         // Таймер и так перед глазами: уведомление поверх него только мешает
         if (!brewing.visible) getSystemService(NotificationManager::class.java).notify(ID_DONE, done())
 
-        val alarm = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
-        player = MediaPlayer.create(this, R.raw.timer_chime, alarm, 0)?.apply {
-            setOnCompletionListener { finish() }
-            start()
-        }
+        // Настройки читаются в самом конце: поменял звук во время отсчёта, прозвучит новый
+        val prefs = runCatching { (application as ChaiApplication).repository.prefsNow() }
+            .onFailure { if (it is CancellationException) throw it }
+            .getOrDefault(Prefs())
+        player = TimerSounds.play(this, prefs.sound, prefs.silent) { finish() }
         if (player == null) finish()
     }
 
@@ -124,7 +122,7 @@ class BrewTimerService : Service() {
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_RUNNING, getString(R.string.timer_channel), NotificationManager.IMPORTANCE_LOW),
         )
-        // Без своего звука: звук играет служба по громкости будильника
+        // Без своего звука: его играет сама служба
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_DONE, getString(R.string.timer_done_channel), NotificationManager.IMPORTANCE_HIGH)
                 .apply { setSound(null, null) },

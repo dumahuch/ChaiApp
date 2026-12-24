@@ -5,6 +5,9 @@ import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -278,5 +281,51 @@ class FlowTest {
         gongfu.performTextReplacement("10, 20")
         waitGone("Только целые числа через запятую")
         rule.onNodeWithText("Добавить в коллекцию").assertIsEnabled()
+    }
+
+    private fun tapLabel(text: String) {
+        rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription(text).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription(text).performClick()
+    }
+
+    private fun cat(shown: Boolean) = rule.waitUntil(10_000) {
+        rule.onAllNodesWithContentDescription("Кот с чайным листом на полке").fetchSemanticsNodes().isNotEmpty() == shown
+    }
+
+    @Test
+    fun settingsChangeTheApp() {
+        tap("Дневник")
+        cat(shown = true)
+        tapLabel("Настройки")
+        waitFor("Колокольчик")
+
+        // Звук: шторка остаётся открытой, чтобы послушать следующий
+        tap("Звук")
+        waitFor("Звук таймера")
+        tap("Поющая чаша")
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Поющая чаша").fetchSemanticsNodes().size == 2 }
+        Espresso.pressBack()
+        waitGone("Звук таймера")
+
+        rule.onNodeWithText("Звучать в беззвучном режиме").assertIsOn().performClick()
+        rule.waitUntil(10_000) { runCatching { rule.onNodeWithText("Звучать в беззвучном режиме").assertIsOff() }.isSuccess }
+
+        rule.onNodeWithText("Валюта").performScrollTo().performClick()
+        tap("₽ · Рубль")
+        waitFor("₽")
+
+        rule.onNodeWithText("Резервная копия").performScrollTo().performClick()
+        waitFor("Ещё не было")
+        Espresso.pressBack()
+
+        waitFor("Поющая чаша")
+        rule.onNodeWithText("Питомцы").performScrollTo().assertIsOn().performClick()
+        rule.waitUntil(10_000) { runCatching { rule.onNodeWithText("Питомцы").assertIsOff() }.isSuccess }
+        Espresso.pressBack()
+
+        // Без питомцев нет ни кота на экране, ни кота в словах
+        cat(shown = false)
+        tap("Чаи")
+        waitFor("Добавь первый, хватит названия и типа")
     }
 }

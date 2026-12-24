@@ -28,8 +28,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,11 +56,13 @@ import androidx.navigation.navArgument
 import app.chaiapp.core.data.Brew
 import app.chaiapp.core.data.BrewFull
 import app.chaiapp.core.data.TeaFull
+import app.chaiapp.core.data.TeaRepository
 import app.chaiapp.core.data.TeaStatus
 import app.chaiapp.core.tea.brewsLeft
 import app.chaiapp.core.tea.isLow
 import app.chaiapp.core.tea.left
 import app.chaiapp.core.ui.ChaiSheet
+import app.chaiapp.core.ui.LocalPets
 import app.chaiapp.core.ui.LocalSnack
 import app.chaiapp.core.ui.SnackController
 import app.chaiapp.core.ui.SnackHost
@@ -72,6 +74,7 @@ import app.chaiapp.feature.brew.BrewNote
 import app.chaiapp.feature.brew.BrewOpening
 import app.chaiapp.feature.brew.BrewSession
 import app.chaiapp.feature.brew.Brewing
+import app.chaiapp.feature.brew.PreviewPlayer
 import app.chaiapp.feature.brew.RingSheet
 import app.chaiapp.feature.brew.StepKind
 import app.chaiapp.feature.brew.TimerActions
@@ -84,6 +87,7 @@ import app.chaiapp.feature.diary.BrewActions
 import app.chaiapp.feature.diary.BrewSheet
 import app.chaiapp.feature.diary.HistoryScreen
 import app.chaiapp.feature.diary.LogScreen
+import app.chaiapp.feature.diary.dateText
 import app.chaiapp.feature.diary.dayOf
 import app.chaiapp.feature.form.FormActions
 import app.chaiapp.feature.form.FormResult
@@ -98,15 +102,22 @@ import app.chaiapp.feature.probe.ProbeScreen
 import app.chaiapp.feature.rate.RateActions
 import app.chaiapp.feature.rate.RateScreen
 import app.chaiapp.feature.rate.RateViewModel
+import app.chaiapp.feature.settings.BackupActions
+import app.chaiapp.feature.settings.BackupEvent
+import app.chaiapp.feature.settings.BackupScreen
+import app.chaiapp.feature.settings.BackupViewModel
+import app.chaiapp.feature.settings.SettingsActions
+import app.chaiapp.feature.settings.SettingsScreen
 import app.chaiapp.feature.stand.Samples
 import app.chaiapp.feature.stand.StandScreen
-import java.time.LocalDate
-import java.time.YearMonth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.YearMonth
 
 private const val HOME = "home"
 private const val CARD = "card/{id}?pack={pack}"
@@ -117,6 +128,9 @@ private const val STAND = "stand"
 private const val PROBE = "probe"
 private const val HISTORY = "history?day={day}"
 private const val LOG = "log/{id}"
+private const val SETTINGS = "settings"
+private const val BACKUP = "backup"
+private const val BACKUP_TYPE = "application/zip"
 
 /** Второе касание, пока экран уже меняется, ничего не открывает. */
 private fun NavHostController.open(route: String) {
@@ -157,7 +171,10 @@ fun ChaiApp(openTimer: Boolean, onTimerOpened: () -> Unit) {
         }
     }
     BrewNotes(brewing, nav, snack)
-    CompositionLocalProvider(LocalSnack provides snack) {
+    val app = LocalContext.current.applicationContext as ChaiApplication
+    // Пока настройки не прочитаны, питомцев нет: выключенные не должны мелькать при запуске
+    val pets by remember { app.repository.prefs.map { it.pets } }.collectAsStateWithLifecycle(null)
+    CompositionLocalProvider(LocalSnack provides snack, LocalPets provides (pets ?: false)) {
         Box(Modifier.fillMaxSize()) {
             NavHost(
                 nav,
@@ -171,6 +188,8 @@ fun ChaiApp(openTimer: Boolean, onTimerOpened: () -> Unit) {
                 composable(RATE, arguments = listOf(navArgument("brew") { nullable = true })) { RateRoute(nav) }
                 composable(HISTORY, arguments = listOf(navArgument("day") { nullable = true })) { HistoryRoute(nav, it.arguments?.getString("day")?.toLongOrNull()) }
                 composable(LOG) { LogRoute(nav) }
+                composable(SETTINGS) { SettingsRoute(nav) }
+                composable(BACKUP) { BackupRoute(nav) }
                 composable(
                     FORM,
                     arguments = listOf(navArgument("tea") { nullable = true }, navArgument("draft") { nullable = true }),
@@ -309,6 +328,74 @@ private fun RecordSheet(full: BrewFull?, now: Long, fromTea: Boolean, nav: NavHo
 }
 
 @Composable
+private fun SettingsRoute(nav: NavHostController) {
+    val context = LocalContext.current
+    val app = context.applicationContext as ChaiApplication
+    val prefs by remember { app.repository.prefs }.collectAsStateWithLifecycle(null)
+    val now = rememberNow()
+    // Проба звука одна: новая обрывает прежнюю, уход с экрана тоже
+    val player = remember { PreviewPlayer(context.applicationContext) }
+    DisposableEffect(player) { onDispose { player.stop() } }
+    val shown = prefs ?: return
+    fun save(change: suspend TeaRepository.() -> Unit) {
+        app.background.launch { app.repository.change() }
+    }
+    SettingsScreen(
+        shown,
+        shown.copiedAt?.let { dateText(dayOf(it), dayOf(now)) },
+        SettingsActions(
+            onSound = {
+                player.play(it, shown.silent)
+                save { setSound(it) }
+            },
+            onSilent = { save { setSilent(it) } },
+            onBackup = { nav.open(BACKUP) },
+            onHistory = { nav.open("history") },
+            onCurrency = { save { setCurrency(it) } },
+            onPets = { save { setPets(it) } },
+            onStand = if (BuildConfig.DEBUG) ({ nav.open(STAND) }) else null,
+        ),
+    )
+}
+
+@Composable
+private fun BackupRoute(nav: NavHostController, model: BackupViewModel = viewModel(factory = BackupViewModel.Factory)) {
+    val app = LocalContext.current.applicationContext as ChaiApplication
+    val state by model.state.collectAsStateWithLifecycle()
+    val prefs by remember { app.repository.prefs }.collectAsStateWithLifecycle(null)
+    val snack = LocalSnack.current
+    val resources = LocalResources.current
+    val now = rememberNow()
+    val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_TYPE)) { uri -> uri?.let(model::export) }
+    // Диски называют тип файла по-разному, поэтому показываем всё: лишнее отсеет проверка
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(model::pick) }
+    LaunchedEffect(model, resources) {
+        model.done.collect { event ->
+            when (event) {
+                BackupEvent.Saved -> snack.show(resources.getString(R.string.backup_saved))
+                BackupEvent.Restored -> snack.show(resources.getString(R.string.restored))
+                BackupEvent.RestoredWithUndo -> snack.show(resources.getString(R.string.restored), resources.getString(R.string.undo)) { model.undo() }
+                BackupEvent.Undone -> snack.show(resources.getString(R.string.restore_undone))
+            }
+        }
+    }
+    val shown = prefs ?: return
+    BackupScreen(
+        state, shown.copiedAt, shown.copiedBytes, now,
+        BackupActions(
+            onSave = { create.launch("ChaiApp-${dayOf(System.currentTimeMillis())}.zip") },
+            onRestore = {
+                model.dismiss()
+                open.launch(arrayOf("*/*"))
+            },
+            onPrevious = model::previous,
+            onConfirm = model::confirm,
+            onDismiss = model::dismiss,
+        ),
+    )
+}
+
+@Composable
 private fun HistoryRoute(nav: NavHostController, day: Long?) {
     val app = LocalContext.current.applicationContext as ChaiApplication
     val brews by remember { app.repository.diary }.collectAsStateWithLifecycle(null)
@@ -384,7 +471,7 @@ private fun HomeRoute(nav: NavHostController, entry: SavedStateHandle, model: Ho
             onEntry = { open = it },
             onRate = { nav.open("rate?brew=$it") },
             onHistory = { day -> nav.open(if (day == null) "history" else "history?day=${day.toEpochDay()}") },
-            onStand = if (BuildConfig.DEBUG) ({ nav.open(STAND) }) else null,
+            onSettings = { nav.open(SETTINGS) },
         ),
         tab = Tab.valueOf(tab),
         onTab = { entry[TAB] = it.name },

@@ -3,6 +3,7 @@ package app.chaiapp
 import android.app.Application
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewmodel.CreationExtras
+import app.chaiapp.core.data.Backup
 import app.chaiapp.core.data.TeaRepository
 import app.chaiapp.feature.brew.Brewing
 import kotlinx.coroutines.CoroutineScope
@@ -15,6 +16,8 @@ class ChaiApplication : Application() {
 
     /** Дела, которые должны закончиться, даже если экран уже закрыт. */
     val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val backup by lazy { Backup(this, repository) }
 
     /** Идущее чаепитие: одно на всё приложение, экраны к нему только подключаются. */
     val brewing by lazy { Brewing(this, repository, background) }

@@ -75,6 +75,7 @@ import app.chaiapp.core.ui.ChaiButtonKind
 import app.chaiapp.core.ui.DockPair
 import app.chaiapp.core.ui.DockScreen
 import app.chaiapp.core.ui.LeafSteps
+import app.chaiapp.core.ui.LocalPets
 import app.chaiapp.core.ui.Pet
 import app.chaiapp.core.ui.SplitRow
 import app.chaiapp.core.ui.StainRing
@@ -164,6 +165,7 @@ fun TimerScreen(session: BrewSession, tea: Tea, now: () -> Long, actions: TimerA
         else -> R.string.timer_next to actions.onAdvance
     }
     val main = stringResource(mainText)
+    val pets = LocalPets.current
 
     val dock: @Composable () -> Unit = {
         DockPair(
@@ -176,7 +178,8 @@ fun TimerScreen(session: BrewSession, tea: Tea, now: () -> Long, actions: TimerA
         ) { ChaiButton(main, onMain, it) }
     }
     val middle: @Composable () -> Unit = {
-        if (session.step.kind == StepKind.Rest) RestScene(session, seconds, part) else RingScene(session, tea.type, seconds, part, main, onMain)
+        // Без черепахи отдыху листа хватает обычного кольца
+        if (session.step.kind == StepKind.Rest && pets) RestScene(session, seconds, part) else RingScene(session, tea.type, seconds, part, main, onMain)
     }
 
     Box(Modifier.fillMaxSize().paper(tea.type.colors.tint)) {
@@ -236,7 +239,8 @@ private fun tip(session: BrewSession, tea: Tea): String {
     val kind = session.step.kind
     return when {
         kind == StepKind.Rest && session.done -> stringResource(R.string.timer_rest_over)
-        kind == StepKind.Rest || kind == StepKind.Rinse && session.done -> stringResource(R.string.timer_toad)
+        kind == StepKind.Rest || kind == StepKind.Rinse && session.done ->
+            stringResource(if (LocalPets.current) R.string.timer_toad else R.string.timer_toad_plain)
         else -> stringResource(R.string.water_tip, waterText(tea), stringResource(WaterStage.of(tea.tempMax).label))
     }
 }
@@ -380,7 +384,7 @@ fun RingSheet(onAllow: () -> Unit, onSkip: () -> Unit) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(ChaiSpace.s2)) {
         Pet(R.drawable.pet_rooster, 220.dp, stringResource(R.string.rooster))
         Text(
-            stringResource(R.string.ring_title), style = ChaiType.title, color = ChaiColors.ink, textAlign = TextAlign.Center,
+            stringResource(if (LocalPets.current) R.string.ring_title else R.string.ring_title_plain), style = ChaiType.title, color = ChaiColors.ink, textAlign = TextAlign.Center,
             modifier = Modifier.semantics { heading() },
         )
         Text(stringResource(R.string.ring_text), style = ChaiType.body, color = ChaiColors.inkSoft, textAlign = TextAlign.Center)

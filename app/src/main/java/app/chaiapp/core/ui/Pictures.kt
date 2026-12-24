@@ -31,8 +31,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.BiasAlignment
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -321,9 +322,13 @@ fun LeafSteps(current: Int, count: Int, description: String, modifier: Modifier 
     }
 }
 
+/** Питомцы включены в настройках. Выключенные не рисуются нигде, и слова о них меняются на простые. */
+val LocalPets = staticCompositionLocalOf { true }
+
 /** Питомец: рисунок, который не шире [width] и на низком экране не выше доли окна. */
 @Composable
 fun Pet(@DrawableRes still: Int, width: Dp, description: String, modifier: Modifier = Modifier, @RawRes live: Int? = null) {
+    if (!LocalPets.current) return
     val image = ImageBitmap.imageResource(still)
     val ratio = image.width.toFloat() / image.height
     val limit = if (isLowWindow()) 130.dp else Dp.Unspecified
@@ -367,7 +372,8 @@ private fun LivePicture(@RawRes live: Int, @DrawableRes still: Int, description:
             handler.removeCallbacksAndMessages(ready)
         }
     }
-    Canvas(modifier) {
+    // Живой рисунок называется так же, как неподвижный: иначе программа чтения с экрана его не видит
+    Canvas(modifier.semantics { contentDescription = description }) {
         // Чтение счётчика и есть подписка: новый кадр перерисовывает только этот рисунок
         if (frame >= 0) {
             ready.setBounds(0, 0, size.width.toInt(), size.height.toInt())

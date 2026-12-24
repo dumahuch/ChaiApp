@@ -111,6 +111,27 @@ interface TeaDao {
 
     @Query("DELETE FROM draft")
     suspend fun deleteAllDrafts()
+
+    @Query("SELECT * FROM setting")
+    fun settings(): Flow<List<Setting>>
+
+    @Query("SELECT * FROM setting")
+    suspend fun settingsNow(): List<Setting>
+
+    @Query("SELECT * FROM tea ORDER BY id")
+    suspend fun allTeas(): List<Tea>
+
+    @Query("SELECT * FROM pack ORDER BY id")
+    suspend fun allPacks(): List<Pack>
+
+    @Query("SELECT * FROM tweak")
+    suspend fun allTweaks(): List<Tweak>
+
+    @Query("SELECT * FROM brew ORDER BY id")
+    suspend fun allBrews(): List<Brew>
+
+    @Query("SELECT * FROM draft ORDER BY id")
+    suspend fun allDrafts(): List<Draft>
 }
 
 /**

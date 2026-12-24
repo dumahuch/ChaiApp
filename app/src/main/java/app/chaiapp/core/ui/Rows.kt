@@ -1,7 +1,10 @@
 package app.chaiapp.core.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -105,6 +109,39 @@ fun ChaiRow(
             }
         },
     )
+}
+
+/** Строка с переключателем: нажимается вся. */
+@Composable
+fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, caption: String? = null, first: Boolean = false) {
+    SplitRow(
+        modifier = Modifier
+            .topLine(!first)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .heightIn(min = ChaiSize.touch)
+            .padding(vertical = ChaiSpace.s2),
+        left = { RowTitle(title, caption, null, false) },
+        right = { Switch(checked) },
+    )
+}
+
+/** Переключатель из дизайн-кода: чёрный, не терракотовый. */
+@Composable
+private fun Switch(on: Boolean) {
+    Box(
+        Modifier
+            .size(width = 52.dp, height = 32.dp)
+            .background(if (on) ChaiColors.ink else ChaiColors.surfaceHigh, ChaiShape.pill)
+            .border(2.dp, if (on) ChaiColors.ink else ChaiColors.outline, ChaiShape.pill),
+    ) {
+        Box(
+            Modifier
+                .align(if (on) Alignment.CenterEnd else Alignment.CenterStart)
+                .padding(horizontal = if (on) 4.dp else 8.dp)
+                .size(if (on) 22.dp else 16.dp)
+                .background(if (on) ChaiColors.surfaceHigh else ChaiColors.outline, ChaiShape.pill),
+        )
+    }
 }
 
 /** Строка выбора в шторке: галочка у выбранного. */

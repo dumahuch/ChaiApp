@@ -1,5 +1,20 @@
 package app.chaiapp
 
+import app.chaiapp.feature.settings.SoundSheet
+import app.chaiapp.feature.settings.SettingsScreen
+import app.chaiapp.feature.settings.SettingsActions
+import app.chaiapp.feature.settings.RestoreSheet
+import app.chaiapp.feature.settings.RestoreAsk
+import app.chaiapp.feature.settings.ProblemSheet
+import app.chaiapp.feature.settings.CurrencySheet
+import app.chaiapp.feature.settings.BackupState
+import app.chaiapp.feature.settings.BackupScreen
+import app.chaiapp.feature.settings.BackupProblem
+import app.chaiapp.feature.settings.BackupActions
+import app.chaiapp.core.ui.LocalPets
+import app.chaiapp.core.data.TimerSound
+import app.chaiapp.core.data.Prefs
+import app.chaiapp.core.data.BackupFailed
 import java.time.YearMonth
 import java.time.LocalDate
 import app.chaiapp.feature.diary.dayOf
@@ -141,7 +156,7 @@ abstract class Shots {
 
     @Composable
     protected fun Home(ui: ShelfUi, tab: Tab = Tab.Teas, brews: List<BrewFull> = emptyList(), clock: String? = null, toad: Int = 0) =
-        HomeScreen(ui, ui.query, { File(it) }, now, ShelfActions(onStand = {}), tab, {}, brews, clock?.let { { it } }, toad)
+        HomeScreen(ui, ui.query, { File(it) }, now, ShelfActions(), tab, {}, brews, clock?.let { { it } }, toad)
 
     /** Записи стенда так, как их отдаёт база. */
     protected fun diaryOf(teas: List<TeaFull>): List<BrewFull> =
@@ -347,3 +362,44 @@ class SheetShots : Shots() {
     @Test
     fun sheetLeave() = shoot("sheet-leave", english = false, on = setOf("phone", "narrow")) { Sheet { LeaveSheet(false, {}, {}, {}) } }
 }
+
+class SettingsShots : Shots() {
+    private val prefs = Prefs(currency = "₽", copiedAt = now - DAY, copiedBytes = 12_400_000)
+
+    @Test
+    fun settings() = shoot("settings") { SettingsScreen(prefs, "Вчера", SettingsActions()) }
+
+    @Test
+    fun settingsLong() = shootLong("settings") { SettingsScreen(prefs.copy(silent = false, pets = false), null, SettingsActions(onStand = {})) }
+
+    @Test
+    fun sound() = shoot("sheet-sound", on = setOf("phone", "narrow", "wide")) { Sheet { SoundSheet(TimerSound.Bowl) {} } }
+
+    @Test
+    fun currency() = shoot("sheet-currency", on = setOf("phone", "narrow")) { Sheet { CurrencySheet("€") {} } }
+
+    @Test
+    fun backup() = shoot("backup") {
+        BackupScreen(BackupState(previousAt = now - DAY), now - DAY, 12_400_000, now, BackupActions())
+    }
+
+    @Test
+    fun backupNone() = shoot("backup-none", english = false, on = setOf("phone")) { BackupScreen(BackupState(), null, 0, now, BackupActions()) }
+
+    @Test
+    fun backupFailed() = shoot("backup-failed", on = setOf("phone", "narrow")) {
+        BackupScreen(BackupState(saveError = BackupFailed.Reason.NoSpace), null, 0, now, BackupActions())
+    }
+
+    @Test
+    fun restore() = shoot("sheet-restore") { Sheet { RestoreSheet(RestoreAsk(21, 134, replaces = true, brewing = true), BackupActions()) } }
+
+    @Test
+    fun badFile() = shoot("sheet-bad-file", on = setOf("phone", "narrow", "wide")) { Sheet { ProblemSheet(BackupProblem.Bad, BackupActions()) } }
+
+    @Test
+    fun noPets() = shoot("no-pets", english = false, on = setOf("phone")) {
+        CompositionLocalProvider(LocalPets provides false) { Home(shelf(Samples.teas(now)), Tab.Diary, toad = 5) }
+    }
+}
+
