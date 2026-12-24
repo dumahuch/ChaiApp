@@ -50,6 +50,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.chaiapp.R
+import app.chaiapp.core.data.Brew
 import app.chaiapp.core.data.Pack
 import app.chaiapp.core.data.TeaFull
 import app.chaiapp.core.data.TeaStatus
@@ -107,6 +108,9 @@ import app.chaiapp.core.ui.paper
 import app.chaiapp.core.ui.secondsText
 import app.chaiapp.core.ui.topLine
 import app.chaiapp.core.ui.waterText
+import app.chaiapp.feature.diary.bestBrew
+import app.chaiapp.feature.diary.dayText
+import app.chaiapp.feature.diary.shortVesselText
 import java.io.File
 
 class CardActions(
@@ -122,6 +126,8 @@ class CardActions(
     val onArchive: () -> Unit = {},
     val onUnarchive: () -> Unit = {},
     val onDelete: () -> Unit = {},
+    val onBrewEntry: (Long) -> Unit = {},
+    val onLog: () -> Unit = {},
 )
 
 private enum class CardSheet { Vessel, Volume, Grams, Pack, Delete }
@@ -137,6 +143,8 @@ fun CardScreen(
     clock: (@Composable () -> String)? = null,
     /** Открыть сразу шторку новой пачки: пришли из сообщения «чай кончается». */
     addPack: Boolean = false,
+    /** Чаепития этого чая из дневника. */
+    brews: List<Brew> = emptyList(),
 ) {
     val tea = full.tea
     val tint = tea.type.colors.tint
@@ -179,6 +187,7 @@ fun CardScreen(
                 BrewCard(full, actions, onVessel = { sheet = CardSheet.Vessel }, onVolume = { sheet = CardSheet.Volume }, onGrams = { sheet = CardSheet.Grams })
                 if (full.packTotal > 0) StockCard(full, now, onPack = { sheet = CardSheet.Pack }, onArchive = actions.onArchive)
                 if (tea.infusions.isNotEmpty()) InfusionsCard(full)
+                if (brews.isNotEmpty()) DiaryCard(full, brews, now, actions)
                 AboutCard(full)
                 ChaiCard(tint = tint, padding = RowsOnlyPadding) {
                     ChaiRow(stringResource(R.string.card_edit), first = true, onClick = actions.onEdit)
@@ -397,6 +406,27 @@ private fun InfusionsCard(full: TeaFull) {
                 time = { StepTime(full, Tweak.brew(index)) },
             )
         }
+    }
+}
+
+/** «Из дневника»: что получилось лучше всего и все чаепития с этим чаем. */
+@Composable
+private fun DiaryCard(full: TeaFull, brews: List<Brew>, now: Long, actions: CardActions) {
+    ChaiCard(tint = full.tea.type.colors.tint, padding = RowsPadding) {
+        SectionLabel(stringResource(R.string.from_diary))
+        val best = bestBrew(brews)
+        if (best != null) {
+            val vessel = shortVesselText(best)
+            val how = if (best.grams > 0) "${gramsText(best.grams)}, $vessel" else vessel
+            ChaiRow(
+                stringResource(R.string.best_brew),
+                caption = stringResource(R.string.best_caption, dayText(best.at, now), how),
+                value = stringResource(R.string.rating_of_five, best.rating.toString()),
+                first = true,
+                onClick = { actions.onBrewEntry(best.id) },
+            )
+        }
+        ChaiRow(stringResource(R.string.all_brews), value = brews.size.toString(), first = best == null, onClick = actions.onLog)
     }
 }
 

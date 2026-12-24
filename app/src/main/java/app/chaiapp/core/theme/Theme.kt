@@ -130,6 +130,10 @@ private fun growingSlowly(family: FontFamily, size: Int, height: Int): TextStyle
 object ChaiType {
     val display: TextStyle @Composable get() = growingSlowly(Serif, 32, 38)
     val title: TextStyle @Composable get() = growingSlowly(Serif, 24, 30)
+    /** Числа в клетках месяца не растут вместе со шрифтом: иначе слипнутся. */
+    val day: TextStyle
+        @Composable get() = with(LocalDensity.current) { style(Sans, 16.dp.toSp(), 24.dp.toSp(), FontWeight.Normal) }
+
     val timer: TextStyle @Composable get() = growingSlowly(Sans, 72, 76).copy(fontFeatureSettings = "tnum")
     val card = style(Serif, 17.sp, 22.sp, FontWeight.SemiBold)
     val strong = style(Sans, 16.sp, 24.sp, FontWeight.SemiBold)

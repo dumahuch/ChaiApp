@@ -70,12 +70,19 @@ object Samples {
         ),
     )
 
+    /** Сколько чаепитий видела жаба на стенде. */
+    const val TOAD = 47
+
     /** Записи дневника: номер чая в списке [teas] и само чаепитие. */
     fun brews(now: Long): List<Pair<Int, Brew>> = listOf(
         0 to Brew(teaId = 1, at = now - 2 * HOUR, vessel = Vessel.Yixing, volume = 120, grams = 7.0, seconds = listOf(10, 10, 15, 20, 25), rating = 5, note = "Густой, какао с третьего пролива"),
         1 to Brew(teaId = 2, at = now - DAY, vessel = Vessel.Western, volume = 400, grams = 3.0, seconds = listOf(120), rating = 0, note = "Перелито в термос"),
         2 to Brew(teaId = 3, at = now - DAY - 3 * HOUR, vessel = Vessel.Gaiwan, volume = 100, grams = 6.0, seconds = listOf(15, 15, 0, 25, 35, 45), rating = 4),
         4 to Brew(teaId = 5, at = now - 4 * DAY, vessel = Vessel.Gaiwan, volume = 100, grams = 6.0, seconds = listOf(10, 15), rating = 0, auto = true),
+        // Старше недели: видны в истории и на карточке
+        0 to Brew(teaId = 1, at = now - 9 * DAY, vessel = Vessel.Gaiwan, volume = 100, grams = 6.0, seconds = listOf(10, 10, 15, 20, 25, 35, 45), rating = 4),
+        3 to Brew(teaId = 4, at = now - 9 * DAY - HOUR, vessel = Vessel.Gaiwan, volume = 100, grams = 5.0, seconds = listOf(10, 10, 15), rating = 3),
+        0 to Brew(teaId = 1, at = now - 40 * DAY, vessel = Vessel.Gaiwan, volume = 100, grams = 6.0, seconds = listOf(10, 10, 15, 20), rating = 5),
     )
 
     /** Много чаёв: появляется поиск, проверяются длинные имена и пустые карточки. */

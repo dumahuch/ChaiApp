@@ -25,8 +25,8 @@ import app.chaiapp.core.theme.ChaiType
 import app.chaiapp.core.ui.ChaiCard
 import app.chaiapp.core.ui.ChaiRow
 import app.chaiapp.core.ui.RowsOnlyPadding
+import app.chaiapp.core.ui.ScreenTitle
 import app.chaiapp.core.ui.paper
-import app.chaiapp.feature.home.ScreenTitle
 
 /** Экран для проверок. Виден только в пробной сборке. */
 @Composable

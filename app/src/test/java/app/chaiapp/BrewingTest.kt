@@ -6,13 +6,16 @@ import android.os.SystemClock
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
+import app.chaiapp.core.data.Brew
 import app.chaiapp.core.data.ChaiDatabase
 import app.chaiapp.core.data.PhotoStore
 import app.chaiapp.core.data.TeaRepository
+import app.chaiapp.core.tea.Vessel
 import app.chaiapp.feature.brew.BrewClock
 import app.chaiapp.feature.brew.BrewNote
 import app.chaiapp.feature.brew.BrewOpening
 import app.chaiapp.feature.brew.Brewing
+import app.chaiapp.feature.brew.StepKind
 import app.chaiapp.feature.stand.Samples
 import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
@@ -180,5 +183,35 @@ class BrewingTest {
 
     private companion object {
         const val HOUR = 60 * 60 * 1000L
+    }
+
+    @Test
+    fun repeatKeepsTheTeaAsItWas() {
+        val tea = fill().getValue("Шу «Мэнхай»")
+        val entry = runBlocking {
+            val brew = Brew(teaId = tea, at = clock.wall(), vessel = Vessel.Yixing, volume = 140, grams = 8.0, seconds = listOf(12, 0, 22))
+            repository.recordBrew(brew)
+            repository.diary.first().single().brew.id
+        }
+        val before = runBlocking { repository.tea(tea)!! }
+        val brewing = brewing()
+        assertTrue(onMain { brewing.again(entry) } is BrewOpening.Ready)
+        val session = brewing.session.value!!
+        assertEquals(Triple(Vessel.Yixing, 140, 8.0), Triple(session.vessel, session.volume, session.grams))
+        assertEquals("пропущенный идёт как предыдущий", listOf(12, 12, 22), session.steps.filter { it.kind == StepKind.Brew }.map { it.seconds })
+
+        // Подвинутое время при повторе чаю не запоминается
+        brewing.skip()
+        brewing.skip()
+        brewing.adjust(5)
+        brewing.start()
+        pass(18)
+        assertTrue(brewing.session.value!!.done)
+        until("запись") { savedText()?.contains("Done") == true }
+        assertEquals(before, runBlocking { repository.tea(tea)!! })
+        assertTrue("перечитанное чаепитие всё ещё повтор", brewing().session.value!!.once)
+
+        // Начатое молча не заменяется
+        assertTrue(onMain { brewing.again(entry) } is BrewOpening.Busy)
     }
 }

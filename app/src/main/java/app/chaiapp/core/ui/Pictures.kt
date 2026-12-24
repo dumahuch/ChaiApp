@@ -285,6 +285,25 @@ fun StainRing(type: TeaType, seed: Int, modifier: Modifier = Modifier, part: () 
     }
 }
 
+/**
+ * Готовый мелкий след в неделе и месяце: тот же рисунок, что у [StainRing], но целиком и без
+ * промежуточных холстов, потому что на экране их десятки.
+ */
+@Composable
+fun Stain(type: TeaType, seed: Int, modifier: Modifier = Modifier) {
+    val stain = ImageBitmap.imageResource(stains[(seed - 1) % stains.size])
+    val turn = (seed - 1) / stains.size * 137.5f
+    val color = remember(type) { ColorFilter.tint(type.colors.brew) }
+    Canvas(modifier) {
+        val side = (size.minDimension * 1.208f).toInt()
+        val corner = IntOffset((center.x - side / 2f).toInt(), (center.y - side / 2f).toInt())
+        rotate(turn) {
+            // Трижды: тонкой линии на маленьком следе не видно
+            repeat(3) { drawImage(stain, dstOffset = corner, dstSize = IntSize(side, side), colorFilter = color) }
+        }
+    }
+}
+
 /** Шаги чаепития листьями: впереди скрученные, сейчас раскрывается, позади раскрытые. [current] меньше нуля: проливы ещё впереди. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -356,6 +375,19 @@ private fun LivePicture(@RawRes live: Int, @DrawableRes still: Int, description:
         }
     }
 }
+
+/** Чайная жаба из глины: чем больше чаепитий, тем темнее. Полный загар к [TOAD_FULL]. */
+@Composable
+fun ToadPicture(count: Int, description: String, modifier: Modifier = Modifier) {
+    val new = ImageBitmap.imageResource(R.drawable.pet_toad_new)
+    val old = ImageBitmap.imageResource(R.drawable.pet_toad_old)
+    Box(modifier.aspectRatio(new.width.toFloat() / new.height).semantics { contentDescription = description }) {
+        Image(new, null, Modifier.fillMaxSize())
+        Image(old, null, Modifier.fillMaxSize(), alpha = (count / TOAD_FULL.toFloat()).coerceIn(0f, 1f))
+    }
+}
+
+const val TOAD_FULL = 105
 
 /** Квадратик со снимком в строке списка. */
 @Composable

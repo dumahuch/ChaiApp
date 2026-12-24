@@ -105,6 +105,17 @@ class Brewing(
         return BrewOpening.Ready
     }
 
+    /** «Заварить так же»: новое чаепитие по записи дневника. */
+    suspend fun again(brewId: Long): BrewOpening {
+        loaded.await()
+        val now = mutable.value
+        if (now != null && (now.running || now.brewed > 0)) return BrewOpening.Busy(now.teaName, now.running)
+        val brew = repository.brew(brewId)
+        val fresh = brew?.let { repository.tea(it.teaId) }?.let { BrewSession.again(it, brew, clock) } ?: return BrewOpening.NoInfusions
+        set(fresh)
+        return BrewOpening.Ready
+    }
+
     fun start() = act { it.start(clock) }
     fun pause() = act { it.pause(clock) }
     fun adjust(seconds: Int) = act { it.adjust(seconds, clock) }
@@ -175,7 +186,7 @@ class Brewing(
         if (!before.running || clock.elapsed() < before.endAt) return
         val after = before.complete(clock)
         mutable.value = after
-        if (before.adjusted && !before.step.extra) remember(after)
+        if (before.adjusted && !before.step.extra && !before.once) remember(after)
     }
 
     private fun remember(session: BrewSession) {

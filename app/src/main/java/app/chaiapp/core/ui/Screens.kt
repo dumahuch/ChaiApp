@@ -9,16 +9,24 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -131,6 +139,38 @@ fun DockScreen(dock: (@Composable ColumnScope.() -> Unit)?, content: @Composable
 
 /** Главная кнопка внизу: на телефоне во всю ширину, на широком окне не длиннее 440. */
 val DockButtonWidth = Modifier.widthIn(max = 440.dp).fillMaxWidth()
+
+/** Заголовок раздела, справа значки. [subtitle]: о чём этот экран. */
+@Composable
+fun ScreenTitle(text: String, modifier: Modifier = Modifier, subtitle: String? = null, actions: @Composable () -> Unit = {}) {
+    SplitRow(
+        modifier.heightIn(min = 72.dp).padding(vertical = ChaiSpace.s3),
+        leftMin = 120.dp,
+        left = {
+            Text(text, style = ChaiType.display, color = ChaiColors.ink, modifier = Modifier.semantics { heading() })
+            if (subtitle != null) Text(subtitle, style = ChaiType.caption, color = ChaiColors.inkSoft)
+        },
+        right = actions,
+    )
+}
+
+/** Экран-список поверх главного: без нижней панели. [top]: подкраска бумаги под тип чая. */
+@Composable
+fun ScreenList(top: Color = ChaiColors.ground, content: LazyListScope.() -> Unit) {
+    Box(Modifier.fillMaxSize().paper(top)) {
+        LazyColumn(
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+            contentPadding = PaddingValues(
+                start = ChaiSpace.s4,
+                end = ChaiSpace.s4,
+                bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + ChaiSpace.s8,
+            ),
+            verticalArrangement = Arrangement.spacedBy(ChaiSpace.s3),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            content = content,
+        )
+    }
+}
 
 /** Две кнопки внизу: запасная над главной, а в низком окне рядом с ней. */
 @Composable

@@ -371,4 +371,48 @@
         <item quantity="one">Enough for about %d brew, time to restock</item>
         <item quantity="other">Enough for about %d brews, time to restock</item>
     </plurals>
+    <string name="toad_label">Clay tea toad</string>
+    <string name="toad_0">The toad is settling in</string>
+    <string name="toad_0_line">the clay is still pale and dry</string>
+    <string name="toad_10">The toad has got the taste</string>
+    <string name="toad_10_line">the clay drinks and asks for more</string>
+    <string name="toad_30">The toad is pleased</string>
+    <string name="toad_30_line">the clay is darkening and starting to shine</string>
+    <string name="toad_60">The toad has a tan</string>
+    <string name="toad_60_line">that gloss isn’t washing off now</string>
+    <string name="toad_105">A toad of character</string>
+    <string name="toad_105_line">you can’t buy this colour, only pour it</string>
+    <string name="all_history">Full history</string>
+    <string name="week_none">Nothing this week</string>
+    <string name="diary_none">No entries. Brew some tea and one will appear</string>
+    <string name="day_records">%1$s, entries: %2$d</string>
+    <string name="history_title">History</string>
+    <string name="history_pick">Tap a day with a cup ring</string>
+    <string name="history_none">No entries</string>
+    <string name="month_prev">Previous month</string>
+    <string name="month_next">Next month</string>
+    <string name="brew_auto_note">Saved by itself after six hours without an infusion</string>
+    <string name="seconds_list">%s s</string>
+    <string name="rating_and_word">%1$d, %2$s</string>
+    <string name="brew_again">Brew it the same way</string>
+    <string name="brew_edit">Edit rating and note</string>
+    <string name="brew_open_tea">Open the tea</string>
+    <string name="brew_delete">Delete entry</string>
+    <string name="brew_deleted">Entry deleted</string>
+    <string name="brew_deleted_grams">Entry deleted, %s back in stock</string>
+    <string name="best_caption">%1$s: %2$s</string>
+    <string name="from_diary">From the diary</string>
+    <string name="best_brew">Tasted best</string>
+    <string name="all_brews">All sessions with this tea</string>
+    <string name="log_title">Sessions</string>
+    <string name="log_order">Order</string>
+    <string name="sort_tasty">Tastiest first</string>
+    <plurals name="toad_caption">
+        <item quantity="one">%1$d session: %2$s</item>
+        <item quantity="other">%1$d sessions: %2$s</item>
+    </plurals>
+    <plurals name="sessions">
+        <item quantity="one">%d session</item>
+        <item quantity="other">%d sessions</item>
+    </plurals>
 </resources>

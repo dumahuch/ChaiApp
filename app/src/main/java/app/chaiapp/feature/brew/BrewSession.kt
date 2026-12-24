@@ -1,6 +1,7 @@
 package app.chaiapp.feature.brew
 
 import android.os.SystemClock
+import app.chaiapp.core.data.Brew
 import app.chaiapp.core.data.TeaFull
 import app.chaiapp.core.data.Tweak
 import app.chaiapp.core.tea.Vessel
@@ -73,6 +74,8 @@ data class BrewSession(
     val adjusted: Boolean = false,
     /** Последнее действие, по часам [BrewClock.wall]. */
     val touchedAt: Long = 0,
+    /** Повтор записи дневника: поправки времени этому чаю не запоминаются. */
+    val once: Boolean = false,
 ) {
     val step: BrewStep get() = steps[at]
     val next: BrewStep? get() = steps.getOrNull(at + 1)
@@ -172,6 +175,7 @@ data class BrewSession(
         put("log", JSONObject().apply { log.forEach { (index, seconds) -> put(index.toString(), seconds) } })
         put("adjusted", adjusted)
         put("touchedAt", touchedAt)
+        put("once", once)
         put(
             "steps",
             JSONArray().apply {
@@ -200,6 +204,27 @@ data class BrewSession(
             return BrewSession(full.tea.id, full.tea.name, full.tea.vessel, full.tea.volume, full.grams, steps, touchedAt = clock.wall())
         }
 
+        /**
+         * «Заварить так же»: посуда, вода, граммы и секунды проливов из записи дневника, промывка из карточки.
+         * Настройки самого чая не меняются. Null: в записи нет ни одного пролива.
+         */
+        fun again(full: TeaFull, brew: Brew, clock: BrewClock): BrewSession? {
+            val first = brew.seconds.firstOrNull { it > 0 } ?: return null
+            val then = full.copy(tea = full.tea.copy(vessel = brew.vessel))
+            val notes = if (then.tea.isGongfu) then.tea.gongfuNotes else emptyList()
+            var seconds = first
+            val brews = brew.seconds.mapIndexed { index, was ->
+                // Пропущенный тогда пролив идёт столько же, сколько предыдущий
+                if (was > 0) seconds = was
+                BrewStep(StepKind.Brew, seconds, index, notes.getOrNull(index).orEmpty())
+            }
+            val before = brewSteps(then).filter { it.kind != StepKind.Brew }
+            return BrewSession(
+                full.tea.id, full.tea.name, brew.vessel, brew.volume, brew.grams.takeIf { it > 0 }, before + brews,
+                touchedAt = clock.wall(), once = true,
+            )
+        }
+
         /** Null: запись испорчена. Лучше начать заново, чем упасть при каждом запуске. */
         fun fromJson(text: String, clock: BrewClock): BrewSession? = runCatching {
             val json = JSONObject(text)
@@ -224,6 +249,7 @@ data class BrewSession(
                 log = log.keys().asSequence().associate { it.toInt() to log.getInt(it) },
                 adjusted = json.getBoolean("adjusted"),
                 touchedAt = json.getLong("touchedAt"),
+                once = json.optBoolean("once"),
             ).also { it.step }
         }.getOrNull()
     }

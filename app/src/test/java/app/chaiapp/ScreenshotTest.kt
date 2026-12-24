@@ -1,5 +1,12 @@
 package app.chaiapp
 
+import java.time.YearMonth
+import java.time.LocalDate
+import app.chaiapp.feature.diary.dayOf
+import app.chaiapp.feature.diary.LogScreen
+import app.chaiapp.feature.diary.HistoryScreen
+import app.chaiapp.feature.diary.BrewSheet
+import app.chaiapp.feature.diary.BrewActions
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -61,7 +68,7 @@ import app.chaiapp.feature.probe.ProbeUi
 import java.io.File
 import java.util.Locale
 import com.github.takahirom.roborazzi.captureRoboImage
-import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -72,6 +79,8 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 abstract class Shots {
+    protected val DAY = 24 * 60 * 60 * 1000L
+
     protected val windows = mapOf(
         "narrow" to "w320dp-h640dp-420dpi",
         "phone" to "w412dp-h915dp-420dpi",
@@ -80,6 +89,7 @@ abstract class Shots {
     )
 
     protected val now = 1_798_000_000_000
+    private val attempts = 3
 
     protected fun shoot(name: String, english: Boolean = true, on: Set<String> = windows.keys, content: @Composable () -> Unit) {
         for (language in listOf("ru", "en")) {
@@ -109,24 +119,37 @@ abstract class Shots {
 
     private fun take(name: String, content: @Composable () -> Unit) {
         val file = File("build/screenshots/$name.png")
-        captureRoboImage(file) {
-            // Снимок делается сразу: картинки читаются без очереди, кот стоит на месте
-            CompositionLocalProvider(LocalInspectionMode provides true) { ChaiTheme(content) }
+        // Компьютеру иногда не хватает памяти, и снимок выходит пустым. Такой снимок ничего не проверяет:
+        // убираем мусор и снимаем ещё раз
+        for (attempt in 1..attempts) {
+            captureRoboImage(file) {
+                // Снимок делается сразу: картинки читаются без очереди, кот стоит на месте
+                CompositionLocalProvider(LocalInspectionMode provides true) { ChaiTheme(content) }
+            }
+            val corner = BitmapFactory.decodeFile(file.path).getPixel(5, 5)
+            if (corner ushr 24 == 255) return
+            println("$name: пустой снимок, попытка $attempt")
+            System.gc()
+            System.runFinalization()
+            Thread.sleep(200)
         }
-        // Компьютеру иногда не хватает памяти, и снимок выходит пустым. Такой снимок ничего не проверяет
-        val corner = BitmapFactory.decodeFile(file.path).getPixel(5, 5)
-        assertTrue("$name: снимок пустой", corner ushr 24 == 255)
+        fail("$name: снимок пустой")
     }
 
     protected fun shelf(teas: List<TeaFull>, drafts: List<Draft> = emptyList(), filter: ShelfFilter = ShelfFilter.All, query: String = "") =
         buildShelf(teas, drafts, SortOrder.Recent, filter, query, Locale.forLanguageTag("ru")) { it.name }
 
     @Composable
-    protected fun Home(ui: ShelfUi, tab: Tab = Tab.Teas, brews: List<BrewFull> = emptyList(), clock: String? = null) =
-        HomeScreen(ui, ui.query, { File(it) }, now, ShelfActions(onStand = {}), tab, {}, brews, clock?.let { { it } })
+    protected fun Home(ui: ShelfUi, tab: Tab = Tab.Teas, brews: List<BrewFull> = emptyList(), clock: String? = null, toad: Int = 0) =
+        HomeScreen(ui, ui.query, { File(it) }, now, ShelfActions(onStand = {}), tab, {}, brews, clock?.let { { it } }, toad)
+
+    /** Записи стенда так, как их отдаёт база. */
+    protected fun diaryOf(teas: List<TeaFull>): List<BrewFull> =
+        Samples.brews(now).mapIndexed { i, (tea, brew) -> BrewFull(brew.copy(id = i + 1L), teas[tea].tea) }
 
     @Composable
-    protected fun Card(full: TeaFull, clock: String? = null) = CardScreen(full, "€", { File(it) }, now, CardActions(), clock?.let { { it } })
+    protected fun Card(full: TeaFull, clock: String? = null, brews: List<Brew> = emptyList()) =
+        CardScreen(full, "€", { File(it) }, now, CardActions(), clock?.let { { it } }, brews = brews)
 
     @Composable
     protected fun Form(form: FormState) = FormScreen(form, "€", { File(it) }, false, null, {}, FormActions())
@@ -221,8 +244,40 @@ class DiaryShots : Shots() {
     }
 
     @Test
-    fun diary() = shoot("diary") {
-        Home(shelf(teas), Tab.Diary, Samples.brews(now).mapIndexed { i, (tea, brew) -> BrewFull(brew.copy(id = i + 1L), teas[tea].tea) }, clock = "0:12")
+    fun diary() = shoot("diary") { Home(shelf(teas), Tab.Diary, diaryOf(teas), clock = "0:12", toad = Samples.TOAD) }
+
+    @Test
+    fun diaryLong() = shootLong("diary") { Home(shelf(teas), Tab.Diary, diaryOf(teas), toad = 120) }
+
+    /** Записи были, но не на этой неделе: вместо кота жаба. */
+    @Test
+    fun diaryQuietWeek() = shoot("diary-quiet", english = false, on = setOf("phone")) {
+        Home(shelf(teas), Tab.Diary, diaryOf(teas).filter { it.brew.at < now - 8 * DAY }, toad = 3)
+    }
+
+    @Composable
+    private fun History(selected: LocalDate?) =
+        HistoryScreen(diaryOf(teas), YearMonth.from(dayOf(now)), selected, now, { File(it) }, {}, {}, {}, {})
+
+    @Test
+    fun history() = shoot("history") { History(dayOf(now - DAY)) }
+
+    @Test
+    fun historyLong() = shootLong("history") { History(dayOf(now - 9 * DAY)) }
+
+    @Test
+    fun log() = shoot("log", on = setOf("phone", "narrow", "wide")) {
+        LogScreen(teas[0].tea, diaryOf(teas).filter { it.brew.teaId == teas[0].tea.id }.map { it.brew }, false, now, {}, {}, {})
+    }
+
+    @Test
+    fun sheetBrew() = shoot("sheet-brew", on = setOf("phone", "narrow", "wide")) {
+        Sheet { BrewSheet(diaryOf(teas)[0], now, false, BrewActions()) }
+    }
+
+    @Test
+    fun sheetBrewAuto() = shoot("sheet-brew-auto", english = false, on = setOf("phone")) {
+        Sheet { BrewSheet(diaryOf(teas)[3], now, true, BrewActions()) }
     }
 
     @Test
@@ -235,6 +290,13 @@ class DiaryShots : Shots() {
 class CardShots : Shots() {
     @Test
     fun card() = shoot("card") { Card(Samples.teas(now)[0]) }
+
+    @Test
+    fun longWithDiary() {
+        val teas = Samples.teas(now)
+        val brews = diaryOf(teas).filter { it.brew.teaId == teas[0].tea.id }.map { it.brew }
+        shootLong("card-diary") { Card(teas[0], brews = brews) }
+    }
 
     /** Карточка целиком: с поправками, с двумя пачками, на исходе и закончившаяся. */
     @Test

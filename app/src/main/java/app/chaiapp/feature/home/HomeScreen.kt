@@ -85,6 +85,7 @@ import app.chaiapp.core.ui.EmptyState
 import app.chaiapp.core.ui.NavItem
 import app.chaiapp.core.ui.Pet
 import app.chaiapp.core.ui.PickRow
+import app.chaiapp.core.ui.ScreenTitle
 import app.chaiapp.core.ui.SheetTitle
 import app.chaiapp.core.ui.SplitRow
 import app.chaiapp.core.ui.TeaPhoto
@@ -97,8 +98,9 @@ import app.chaiapp.core.ui.isWideWindow
 import app.chaiapp.core.ui.label
 import app.chaiapp.core.ui.paper
 import app.chaiapp.core.ui.ratingText
-import app.chaiapp.feature.diary.diaryRows
+import app.chaiapp.feature.diary.diaryPage
 import java.io.File
+import java.time.LocalDate
 
 enum class Tab { Teas, Diary }
 
@@ -115,6 +117,10 @@ class ShelfActions(
     val onTimer: () -> Unit = {},
     /** Открыть запись дневника. */
     val onEntry: (Long) -> Unit = {},
+    /** Оценить запись, не открывая. */
+    val onRate: (Long) -> Unit = {},
+    /** Null: вся история; иначе сразу с выбранным днём. */
+    val onHistory: (LocalDate?) -> Unit = {},
     val onStand: (() -> Unit)? = null,
 )
 
@@ -133,6 +139,8 @@ fun HomeScreen(
     brews: List<BrewFull>?,
     /** Время идущего чаепития для круглой кнопки. Null: сейчас ничего не заваривают. */
     clock: (@Composable () -> String)? = null,
+    /** Сколько чаепитий видела жаба. */
+    toad: Int = 0,
 ) {
     var sheet by rememberSaveable { mutableStateOf<HomeSheet?>(null) }
     BackHandler(tab == Tab.Diary) { onTab(Tab.Teas) }
@@ -146,7 +154,8 @@ fun HomeScreen(
         Box(modifier) {
             when (tab) {
                 Tab.Teas -> Shelf(ui, typed, photo, now, bottom, actions, onSort = { sheet = HomeSheet.Sort })
-                Tab.Diary -> if (brews.isNullOrEmpty()) DiaryEmpty(ui, brews == null, bottom, actions) else Diary(brews, photo, now, bottom, actions)
+                // Кот встречает только тех, кто ещё ни разу не заваривал: дальше на этом месте жаба
+                Tab.Diary -> if (brews == null || brews.isEmpty() && toad == 0) DiaryEmpty(ui, brews == null, bottom, actions) else Diary(brews, toad, photo, now, bottom, actions)
             }
         }
     }
@@ -252,16 +261,6 @@ private fun Shelf(ui: ShelfUi, typed: String, photo: (String) -> File, now: Long
 
 private fun LazyGridScope.wide(key: String, content: @Composable () -> Unit) =
     item(key = key, span = { GridItemSpan(maxLineSpan) }) { content() }
-
-@Composable
-fun ScreenTitle(text: String, modifier: Modifier = Modifier, actions: @Composable () -> Unit = {}) {
-    SplitRow(
-        modifier.heightIn(min = 72.dp).padding(vertical = ChaiSpace.s3),
-        leftMin = 120.dp,
-        left = { Text(text, style = ChaiType.display, color = ChaiColors.ink, modifier = Modifier.semantics { heading() }) },
-        right = actions,
-    )
-}
 
 /** Ряд фильтров выходит за поля экрана и тает у краёв, чтобы было видно, что он листается. */
 @Composable
@@ -370,9 +369,8 @@ private fun NothingHere(ui: ShelfUi, archive: Boolean) {
     )
 }
 
-/** Записи дневника. Неделя, жаба, история и сама запись целиком придут в части 2.3. */
 @Composable
-private fun Diary(brews: List<BrewFull>, photo: (String) -> File, now: Long, bottom: Dp, actions: ShelfActions) {
+private fun Diary(brews: List<BrewFull>, toad: Int, photo: (String) -> File, now: Long, bottom: Dp, actions: ShelfActions) {
     LazyColumn(
         Modifier.fillMaxSize().padding(sidePadding()),
         contentPadding = PaddingValues(
@@ -385,7 +383,7 @@ private fun Diary(brews: List<BrewFull>, photo: (String) -> File, now: Long, bot
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         item("title") { DiaryTitle(actions, Modifier.widthIn(max = ChaiSize.contentMax)) }
-        diaryRows(brews, now, photo, actions.onEntry)
+        diaryPage(brews, toad, now, photo, actions.onEntry, actions.onRate, actions.onHistory)
     }
 }
 

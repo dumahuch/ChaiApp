@@ -138,6 +138,8 @@ class HomeViewModel(app: Application, val repository: TeaRepository, private val
     /** Null: ещё читается. */
     val brews: StateFlow<List<BrewFull>?> = repository.diary.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val toad: StateFlow<Int> = repository.toad.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
     /** Текст поиска отдельно от полки: поле не должно ждать, пока список пересчитается. */
     var typed by mutableStateOf(query.value)
         private set

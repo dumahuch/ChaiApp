@@ -385,4 +385,52 @@
         <item quantity="many">Хватит примерно на %d заварок, пора докупить</item>
         <item quantity="other">Хватит примерно на %d заварки, пора докупить</item>
     </plurals>
+    <string name="toad_label">Чайная жаба из глины</string>
+    <string name="toad_0">Жаба знакомится</string>
+    <string name="toad_0_line">глина ещё светлая и сухая</string>
+    <string name="toad_10">Жаба распробовала</string>
+    <string name="toad_10_line">глина пьёт и не напьётся</string>
+    <string name="toad_30">Жаба довольна</string>
+    <string name="toad_30_line">глина темнеет и начинает блестеть</string>
+    <string name="toad_60">Жаба загорела</string>
+    <string name="toad_60_line">лоск уже ничем не смыть</string>
+    <string name="toad_105">Жаба с характером</string>
+    <string name="toad_105_line">такой цвет не купишь, только нальёшь</string>
+    <string name="all_history">Вся история</string>
+    <string name="week_none">На этой неделе записей нет</string>
+    <string name="diary_none">Записей нет. Завари чай, и запись появится сама</string>
+    <string name="day_records">%1$s, записей: %2$d</string>
+    <string name="history_title">История</string>
+    <string name="history_pick">Нажми на день со следом от чашки</string>
+    <string name="history_none">Записей нет</string>
+    <string name="month_prev">Предыдущий месяц</string>
+    <string name="month_next">Следующий месяц</string>
+    <string name="brew_auto_note">Записано само: шесть часов без проливов</string>
+    <string name="seconds_list">%s с</string>
+    <string name="rating_and_word">%1$d, %2$s</string>
+    <string name="brew_again">Заварить так же</string>
+    <string name="brew_edit">Изменить оценку и заметку</string>
+    <string name="brew_open_tea">Открыть чай</string>
+    <string name="brew_delete">Удалить запись</string>
+    <string name="brew_deleted">Запись удалена</string>
+    <string name="brew_deleted_grams">Запись удалена, %s снова в остатке</string>
+    <string name="best_caption">%1$s: %2$s</string>
+    <string name="from_diary">Из дневника</string>
+    <string name="best_brew">Вкуснее всего было</string>
+    <string name="all_brews">Все чаепития с этим чаем</string>
+    <string name="log_title">Чаепития</string>
+    <string name="log_order">Порядок</string>
+    <string name="sort_tasty">Сначала вкусные</string>
+    <plurals name="toad_caption">
+        <item quantity="one">%1$d чаепитие: %2$s</item>
+        <item quantity="few">%1$d чаепития: %2$s</item>
+        <item quantity="many">%1$d чаепитий: %2$s</item>
+        <item quantity="other">%1$d чаепития: %2$s</item>
+    </plurals>
+    <plurals name="sessions">
+        <item quantity="one">%d чаепитие</item>
+        <item quantity="few">%d чаепития</item>
+        <item quantity="many">%d чаепитий</item>
+        <item quantity="other">%d чаепития</item>
+    </plurals>
 </resources>

@@ -54,6 +54,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.chaiapp.core.data.Brew
+import app.chaiapp.core.data.BrewFull
 import app.chaiapp.core.data.TeaFull
 import app.chaiapp.core.data.TeaStatus
 import app.chaiapp.core.tea.brewsLeft
@@ -79,6 +80,11 @@ import app.chaiapp.feature.brew.sessionText
 import app.chaiapp.feature.card.CardActions
 import app.chaiapp.feature.card.CardScreen
 import app.chaiapp.feature.card.CardViewModel
+import app.chaiapp.feature.diary.BrewActions
+import app.chaiapp.feature.diary.BrewSheet
+import app.chaiapp.feature.diary.HistoryScreen
+import app.chaiapp.feature.diary.LogScreen
+import app.chaiapp.feature.diary.dayOf
 import app.chaiapp.feature.form.FormActions
 import app.chaiapp.feature.form.FormResult
 import app.chaiapp.feature.form.FormScreen
@@ -94,9 +100,13 @@ import app.chaiapp.feature.rate.RateScreen
 import app.chaiapp.feature.rate.RateViewModel
 import app.chaiapp.feature.stand.Samples
 import app.chaiapp.feature.stand.StandScreen
+import java.time.LocalDate
+import java.time.YearMonth
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val HOME = "home"
 private const val CARD = "card/{id}?pack={pack}"
@@ -105,6 +115,8 @@ private const val TIMER = "timer"
 private const val RATE = "rate?brew={brew}"
 private const val STAND = "stand"
 private const val PROBE = "probe"
+private const val HISTORY = "history?day={day}"
+private const val LOG = "log/{id}"
 
 /** Второе касание, пока экран уже меняется, ничего не открывает. */
 private fun NavHostController.open(route: String) {
@@ -157,6 +169,8 @@ fun ChaiApp(openTimer: Boolean, onTimerOpened: () -> Unit) {
                 composable(CARD, arguments = listOf(navArgument("pack") { nullable = true })) { CardRoute(nav, addPack = it.arguments?.getString("pack") != null) }
                 composable(TIMER) { TimerRoute(nav) }
                 composable(RATE, arguments = listOf(navArgument("brew") { nullable = true })) { RateRoute(nav) }
+                composable(HISTORY, arguments = listOf(navArgument("day") { nullable = true })) { HistoryRoute(nav, it.arguments?.getString("day")?.toLongOrNull()) }
+                composable(LOG) { LogRoute(nav) }
                 composable(
                     FORM,
                     arguments = listOf(navArgument("tea") { nullable = true }, navArgument("draft") { nullable = true }),
@@ -223,11 +237,113 @@ private suspend fun openBrew(id: Long, brewing: Brewing, nav: NavHostController,
             nav.toTimer()
         }
         BrewOpening.NoInfusions -> snack.show(resources.getString(R.string.brew_no_infusions), resources.getString(R.string.brew_fill_in)) { nav.open("form?tea=$id") }
-        is BrewOpening.Busy -> snack.show(
-            resources.getString(if (opening.running) R.string.brew_busy_running else R.string.brew_busy, opening.teaName),
-            resources.getString(R.string.to_timer),
-        ) { nav.toTimer() }
+        is BrewOpening.Busy -> busy(opening, nav, snack, resources)
     }
+}
+
+/** Уже заваривают другое: молча заменять нельзя. */
+private fun busy(opening: BrewOpening.Busy, nav: NavHostController, snack: SnackController, resources: Resources) {
+    snack.show(
+        resources.getString(if (opening.running) R.string.brew_busy_running else R.string.brew_busy, opening.teaName),
+        resources.getString(R.string.to_timer),
+    ) { nav.toTimer() }
+}
+
+/** «Заварить так же». */
+private suspend fun repeatBrew(brewId: Long, brewing: Brewing, nav: NavHostController, snack: SnackController, resources: Resources) {
+    when (val opening = brewing.again(brewId)) {
+        BrewOpening.Ready -> nav.toTimer()
+        BrewOpening.NoInfusions -> snack.show(resources.getString(R.string.brew_no_infusions))
+        is BrewOpening.Busy -> busy(opening, nav, snack, resources)
+    }
+}
+
+/** Удалить запись с отменой. Экран к этому времени может уже закрыться, поэтому всё идёт мимо него. */
+private fun deleteBrew(app: ChaiApplication, brewId: Long, snack: SnackController, resources: Resources) {
+    app.background.launch {
+        val deleted = app.repository.deleteBrew(brewId) ?: return@launch
+        withContext(Dispatchers.Main) {
+            val text = if (deleted.returned > 0) {
+                val grams = resources.getString(R.string.grams, numberText(deleted.returned, resources.appLocale()))
+                resources.getString(R.string.brew_deleted_grams, grams)
+            } else {
+                resources.getString(R.string.brew_deleted)
+            }
+            snack.show(text, resources.getString(R.string.undo)) { app.background.launch { app.repository.restoreBrew(deleted) } }
+        }
+    }
+}
+
+/** Запись дневника поверх экрана, с которого её открыли. [full] null: ничего не открыто. */
+@Composable
+private fun RecordSheet(full: BrewFull?, now: Long, fromTea: Boolean, nav: NavHostController, onClose: () -> Unit) {
+    val app = LocalContext.current.applicationContext as ChaiApplication
+    val snack = LocalSnack.current
+    val resources = LocalResources.current
+    // Живёт дольше самой шторки: она закрывается раньше, чем таймер успеет открыться
+    val scope = rememberCoroutineScope()
+    if (full == null) return
+    ChaiSheet(onClose) {
+        BrewSheet(
+            full, now, fromTea,
+            BrewActions(
+                onRepeat = {
+                    onClose()
+                    scope.launch { repeatBrew(full.brew.id, app.brewing, nav, snack, resources) }
+                },
+                onRate = {
+                    onClose()
+                    nav.open("rate?brew=${full.brew.id}")
+                },
+                onOpenTea = {
+                    onClose()
+                    nav.open("card/${full.tea.id}")
+                },
+                onDelete = {
+                    onClose()
+                    deleteBrew(app, full.brew.id, snack, resources)
+                },
+            ),
+        )
+    }
+}
+
+@Composable
+private fun HistoryRoute(nav: NavHostController, day: Long?) {
+    val app = LocalContext.current.applicationContext as ChaiApplication
+    val brews by remember { app.repository.diary }.collectAsStateWithLifecycle(null)
+    val now = rememberNow()
+    var selected by rememberSaveable { mutableStateOf(day?.let(LocalDate::ofEpochDay)) }
+    var month by rememberSaveable { mutableStateOf(YearMonth.from(selected ?: dayOf(now))) }
+    var open by rememberSaveable { mutableStateOf<Long?>(null) }
+    val shown = brews ?: return
+    HistoryScreen(
+        shown, month, selected, now, app.repository.photos::file,
+        onMonth = {
+            month = it
+            selected = null
+        },
+        onDay = { selected = it },
+        onOpen = { open = it },
+        onRate = { nav.open("rate?brew=$it") },
+    )
+    RecordSheet(shown.firstOrNull { it.brew.id == open }, now, fromTea = false, nav) { open = null }
+}
+
+/** Все чаепития одного чая. */
+@Composable
+private fun LogRoute(nav: NavHostController, model: CardViewModel = viewModel(factory = CardViewModel.Factory)) {
+    val ui by model.ui.collectAsStateWithLifecycle()
+    var tasty by rememberSaveable { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf<Long?>(null) }
+    // Удалили последнюю запись: списка больше нет, возвращаемся на карточку
+    LaunchedEffect(ui.loading, ui.brews.isEmpty()) {
+        if (!ui.loading && ui.brews.isEmpty()) nav.close()
+    }
+    val full = ui.full ?: return
+    val now = rememberNow()
+    LogScreen(full.tea, ui.brews, tasty, now, { tasty = it }, { open = it }, { nav.open("rate?brew=$it") })
+    RecordSheet(ui.brews.firstOrNull { it.id == open }?.let { BrewFull(it, full.tea) }, now, fromTea = true, nav) { open = null }
 }
 
 /** «Сегодня» и «вчера» считаются заново, когда человек вернулся в приложение. */
@@ -245,6 +361,9 @@ private fun rememberNow(): Long {
 private fun HomeRoute(nav: NavHostController, entry: SavedStateHandle, model: HomeViewModel = viewModel(factory = HomeViewModel.Factory)) {
     val ui by model.shelf.collectAsStateWithLifecycle()
     val brews by model.brews.collectAsStateWithLifecycle()
+    val toad by model.toad.collectAsStateWithLifecycle()
+    var open by rememberSaveable { mutableStateOf<Long?>(null) }
+    val now = rememberNow()
     val tab by entry.getStateFlow(TAB, Tab.Teas.name).collectAsStateWithLifecycle()
     val brewing = brewing()
     val session by brewing.session.collectAsStateWithLifecycle()
@@ -252,7 +371,7 @@ private fun HomeRoute(nav: NavHostController, entry: SavedStateHandle, model: Ho
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     HomeScreen(
-        ui, model.typed, model.repository.photos::file, rememberNow(),
+        ui, model.typed, model.repository.photos::file, now,
         ShelfActions(
             onAdd = { nav.open("form") },
             onTea = { nav.open("card/$it") },
@@ -262,14 +381,18 @@ private fun HomeRoute(nav: NavHostController, entry: SavedStateHandle, model: Ho
             onSort = model::setSort,
             onBrew = { scope.launch { openBrew(it, brewing, nav, snack, resources, fromShelf = true) } },
             onTimer = { nav.toTimer() },
-            onEntry = { nav.open("rate?brew=$it") },
+            onEntry = { open = it },
+            onRate = { nav.open("rate?brew=$it") },
+            onHistory = { day -> nav.open(if (day == null) "history" else "history?day=${day.toEpochDay()}") },
             onStand = if (BuildConfig.DEBUG) ({ nav.open(STAND) }) else null,
         ),
         tab = Tab.valueOf(tab),
         onTab = { entry[TAB] = it.name },
         brews = brews,
         clock = session?.takeIf { it.started }?.let { { sessionText(it, brewing.clock::elapsed) } },
+        toad = toad,
     )
+    RecordSheet(brews?.firstOrNull { it.brew.id == open }, now, fromTea = false, nav) { open = null }
 }
 
 @Composable
@@ -289,8 +412,10 @@ private fun CardRoute(nav: NavHostController, addPack: Boolean, model: CardViewM
     val brewing = brewing()
     val session by brewing.session.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val now = rememberNow()
+    var open by rememberSaveable { mutableStateOf<Long?>(null) }
     CardScreen(
-        full, ui.currency, model::photo, rememberNow(),
+        full, ui.currency, model::photo, now,
         CardActions(
             onBrew = { scope.launch { openBrew(full.tea.id, brewing, nav, snack, resources) } },
             onEdit = { nav.open("form?tea=${full.tea.id}") },
@@ -326,10 +451,14 @@ private fun CardRoute(nav: NavHostController, addPack: Boolean, model: CardViewM
                 nav.close()
                 snack.show(resources.getString(R.string.deleted, full.tea.name))
             },
+            onBrewEntry = { open = it },
+            onLog = { nav.open("log/${full.tea.id}") },
         ),
         clock = session?.takeIf { it.started && it.teaId == full.tea.id }?.let { { sessionText(it, brewing.clock::elapsed) } },
         addPack = addPack,
+        brews = ui.brews,
     )
+    RecordSheet(ui.brews.firstOrNull { it.id == open }?.let { BrewFull(it, full.tea) }, now, fromTea = true, nav) { open = null }
 }
 
 @Composable
@@ -540,14 +669,14 @@ private fun StandRoute(nav: NavHostController) {
     val app = LocalContext.current.applicationContext as ChaiApplication
     val snack = LocalSnack.current
     val done = stringResource(R.string.stand_done)
-    fun replace(teas: List<TeaFull>, brews: List<Pair<Int, Brew>> = emptyList()) {
+    fun replace(teas: List<TeaFull>, brews: List<Pair<Int, Brew>> = emptyList(), toad: Int = 0) {
         app.brewing.drop()
-        app.background.launch { app.repository.replaceAll(teas, brews) }
+        app.background.launch { app.repository.replaceAll(teas, brews, toad) }
         nav.close()
         snack.show(done)
     }
     StandScreen(
-        onFill = { System.currentTimeMillis().let { replace(Samples.teas(it), Samples.brews(it)) } },
+        onFill = { System.currentTimeMillis().let { replace(Samples.teas(it), Samples.brews(it), Samples.TOAD) } },
         onMany = { replace(Samples.many(System.currentTimeMillis())) },
         onClear = { replace(emptyList()) },
         onProbes = { nav.open(PROBE) },

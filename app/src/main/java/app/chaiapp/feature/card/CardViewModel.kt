@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.chaiapp.chai
+import app.chaiapp.core.data.Brew
 import app.chaiapp.core.data.Pack
 import app.chaiapp.core.data.TeaFull
 import app.chaiapp.core.data.TeaRepository
@@ -21,13 +22,19 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** [loading]: чай ещё читается. Прочитан, а [full] пуст: такой карточки уже нет. */
-data class CardUi(val loading: Boolean = true, val full: TeaFull? = null, val currency: String = TeaRepository.DEFAULT_CURRENCY)
+data class CardUi(
+    val loading: Boolean = true,
+    val full: TeaFull? = null,
+    val currency: String = TeaRepository.DEFAULT_CURRENCY,
+    /** Чаепития этого чая из дневника, свежие сверху. */
+    val brews: List<Brew> = emptyList(),
+)
 
 class CardViewModel(private val repository: TeaRepository, private val background: CoroutineScope, saved: SavedStateHandle) : ViewModel() {
     private val id = checkNotNull(saved.get<String>("id")).toLong()
 
-    val ui: StateFlow<CardUi> = combine(repository.watchTea(id), repository.currency) { full, currency ->
-        CardUi(false, full?.takeIf { it.tea.status != TeaStatus.Gone }, currency)
+    val ui: StateFlow<CardUi> = combine(repository.watchTea(id), repository.currency, repository.brews(id)) { full, currency, brews ->
+        CardUi(false, full?.takeIf { it.tea.status != TeaStatus.Gone }, currency, brews)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CardUi())
 
     fun photo(name: String) = repository.photos.file(name)

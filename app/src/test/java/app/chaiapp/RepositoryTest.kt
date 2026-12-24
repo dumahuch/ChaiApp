@@ -231,6 +231,77 @@ class RepositoryTest {
         repository.replaceAll(emptyList(), emptyList())
         assertEquals(0, repository.teas.first().size)
         repository.replaceAll(Samples.teas(now), Samples.brews(now))
-        assertEquals(listOf("Шу «Мэнхай»", "Лун Цзин", "Те Гуань Инь", "Да Хун Пао"), repository.diary.first().map { it.tea.name })
+        assertEquals(listOf("Шу «Мэнхай»", "Лун Цзин", "Те Гуань Инь", "Да Хун Пао"), repository.diary.first().map { it.tea.name }.take(4))
+        assertEquals(Samples.brews(now).size, repository.toad.first())
+        repository.replaceAll(emptyList(), emptyList())
+        assertEquals("на пустой полке жаба новая", 0, repository.toad.first())
+    }
+
+    @Test
+    fun deletedBrewGivesBackGramsRatingAndToad() = runBlocking {
+        val id = save(form())
+        val first = now
+        repository.recordBrew(brew(id, rating = 4))
+        now += 1000
+        repository.recordBrew(brew(id, rating = 2))
+        val last = repository.diary.first().first().brew
+        val deleted = repository.deleteBrew(last.id)!!
+        assertEquals(5.0, deleted.returned, 0.0)
+        repository.tea(id)!!.let {
+            assertEquals(95.0, it.left, 0.0)
+            assertEquals(1 to 4, it.tea.ratingCount to it.tea.ratingSum)
+            assertEquals("пили последний раз тогда", first, it.tea.lastBrewAt)
+        }
+        assertEquals(1, repository.toad.first())
+        assertNull("второй раз удалять нечего", repository.deleteBrew(last.id))
+
+        repository.restoreBrew(deleted)
+        repository.restoreBrew(deleted)
+        repository.tea(id)!!.let {
+            assertEquals(90.0, it.left, 0.0)
+            assertEquals(2 to 6, it.tea.ratingCount to it.tea.ratingSum)
+            assertEquals(now, it.tea.lastBrewAt)
+        }
+        assertEquals(2, repository.toad.first())
+        assertEquals("та же запись, а не копия", last, repository.brew(last.id))
+
+        repository.diary.first().forEach { repository.deleteBrew(it.brew.id) }
+        repository.tea(id)!!.let {
+            assertEquals(100.0, it.left, 0.0)
+            assertEquals(0 to 0, it.tea.ratingCount to it.tea.ratingSum)
+            assertNull("записей нет: чай снова новый", it.tea.lastBrewAt)
+        }
+        assertEquals(0, repository.toad.first())
+    }
+
+    @Test
+    fun deletionReturnsOnlyWhatWasTaken() = runBlocking {
+        val id = save(form())
+        save(FormState.edit(repository.tea(id)!!) { "$it" }.with(Field.Left, "3"), id)
+        repository.recordBrew(brew(id))
+        val entry = repository.diary.first().single().brew
+        assertEquals("в дневнике вся заварка, из остатка только то, что было", 5.0 to 3.0, entry.grams to entry.taken)
+        assertEquals(3.0, repository.deleteBrew(entry.id)!!.returned, 0.0)
+        assertEquals(3.0, repository.tea(id)!!.left, 0.0)
+    }
+
+    @Test
+    fun undoPutsThePacksBackAsTheyWere() = runBlocking {
+        val id = save(form())
+        save(FormState.edit(repository.tea(id)!!) { "$it" }.with(Field.Left, "3"), id)
+        repository.addPack(id, Pack(grams = 50.0, currency = "€"))
+        repository.recordBrew(brew(id))
+        assertEquals("старая пачка кончилась и ушла", listOf(48.0), repository.tea(id)!!.packs.map { it.left })
+        val entry = repository.diary.first().single().brew.id
+        val deleted = repository.deleteBrew(entry)!!
+        repository.tea(id)!!.packs.single().let { assertEquals("в пачке больше, чем было на упаковке", 53.0 to 53.0, it.left to it.grams) }
+        repository.restoreBrew(deleted)
+        repository.tea(id)!!.packs.single().let { assertEquals(48.0 to 50.0, it.left to it.grams) }
+
+        // Между удалением и отменой купили ещё: списывается заново
+        val again = repository.deleteBrew(entry)!!
+        repository.addPack(id, Pack(grams = 10.0, currency = "€"))
+        repository.restoreBrew(again)
+        assertEquals(58.0, repository.tea(id)!!.left, 0.0)
     }
 }

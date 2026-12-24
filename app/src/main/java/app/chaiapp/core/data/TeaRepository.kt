@@ -95,15 +95,74 @@ class TeaRepository(private val db: ChaiDatabase, val photos: PhotoStore, privat
 
     suspend fun brew(id: Long): Brew? = dao.brew(id)
 
+    /** Сколько чаепитий видела жаба. */
+    val toad: Flow<Int> = dao.setting(TOAD).map { it?.toIntOrNull() ?: 0 }
+
     /** Записать чаепитие: граммы уходят из остатка, жаба темнеет, начатое чаепитие больше не ждёт. Null: чая уже нет. */
     suspend fun recordBrew(brew: Brew): TeaFull? = db.withWriteTransaction {
         dao.deleteSetting(SESSION)
         val full = dao.tea(brew.teaId) ?: return@withWriteTransaction null
-        dao.insertBrew(brew)
+        var taken = 0.0
+        if (brew.grams > 0 && full.packs.isNotEmpty()) {
+            val after = consume(full.packs, brew.grams)
+            taken = clean(full.left - after.sumOf { it.left })
+            replacePacks(brew.teaId, after)
+        }
+        dao.insertBrew(brew.copy(taken = taken))
         dao.updateTea(full.tea.rated(0, brew.rating).copy(lastBrewAt = maxOf(brew.at, full.tea.lastBrewAt ?: 0)))
-        if (brew.grams > 0 && full.packs.isNotEmpty()) replacePacks(brew.teaId, consume(full.packs, brew.grams))
-        dao.putSetting(Setting(TOAD, ((dao.settingNow(TOAD)?.toIntOrNull() ?: 0) + 1).toString()))
+        addToToad(1)
         dao.tea(brew.teaId)
+    }
+
+    private suspend fun toadNow(): Int = dao.settingNow(TOAD)?.toIntOrNull() ?: 0
+
+    private suspend fun addToToad(change: Int) = dao.putSetting(Setting(TOAD, maxOf(0, toadNow() + change).toString()))
+
+    /** Что было до удаления записи: чтобы «Отменить» вернуло всё как было. */
+    class DeletedBrew(
+        val brew: Brew,
+        /** Сколько граммов вернулось в остаток. */
+        val returned: Double,
+        val lastBrewAt: Long?,
+        val packsBefore: List<Pack>,
+        val packsAfter: List<Pack>,
+        val toadStep: Int,
+    )
+
+    /** Удалить запись дневника: граммы возвращаются в остаток, оценка уходит из средней. Null: записи уже нет. */
+    suspend fun deleteBrew(id: Long): DeletedBrew? = db.withWriteTransaction {
+        val brew = dao.brew(id) ?: return@withWriteTransaction null
+        dao.deleteBrew(id)
+        val toadStep = minOf(1, toadNow())
+        addToToad(-toadStep)
+        val full = dao.tea(brew.teaId) ?: return@withWriteTransaction DeletedBrew(brew, 0.0, null, emptyList(), emptyList(), toadStep)
+        var tea = full.tea.rated(brew.rating, 0)
+        // Удалили самое свежее: «давно ли пили» считается по тем записям, что остались
+        if ((tea.lastBrewAt ?: 0) <= brew.at) tea = tea.copy(lastBrewAt = dao.lastBrewAt(tea.id))
+        dao.updateTea(tea)
+        val last = full.packs.lastOrNull()
+        val back = if (last == null) 0.0 else clean(brew.taken ?: brew.grams)
+        var after = full.packs
+        if (last != null && back > 0) {
+            val left = clean(last.left + back)
+            after = full.packs.dropLast(1) + last.copy(left = left, grams = maxOf(last.grams, left))
+            replacePacks(brew.teaId, after)
+        }
+        DeletedBrew(brew, back, full.tea.lastBrewAt, full.packs, after, toadStep)
+    }
+
+    suspend fun restoreBrew(deleted: DeletedBrew) = db.withWriteTransaction {
+        val brew = deleted.brew
+        if (dao.brew(brew.id) != null) return@withWriteTransaction
+        dao.insertBrew(brew)
+        addToToad(deleted.toadStep)
+        val full = dao.tea(brew.teaId) ?: return@withWriteTransaction
+        dao.updateTea(full.tea.rated(0, brew.rating).copy(lastBrewAt = listOfNotNull(full.tea.lastBrewAt, deleted.lastBrewAt).maxOrNull()))
+        if (deleted.returned > 0) {
+            // Пачки с тех пор не трогали: ставим прежние. Трогали: просто снова списываем
+            val untouched = full.packs.map { it.copy(id = 0) } == deleted.packsAfter.map { it.copy(id = 0) }
+            replacePacks(brew.teaId, if (untouched) deleted.packsBefore else consume(full.packs, deleted.returned))
+        }
     }
 
     /** Поставить или сменить оценку и заметку. Отдаёт прежнюю запись, чтобы это можно было отменить. */
@@ -161,7 +220,8 @@ class TeaRepository(private val db: ChaiDatabase, val photos: PhotoStore, privat
     }
 
     /** Только для стенда: заменить всё содержимое примерами. */
-    suspend fun replaceAll(teas: List<TeaFull>, brews: List<Pair<Int, Brew>>) = db.withWriteTransaction {
+    suspend fun replaceAll(teas: List<TeaFull>, brews: List<Pair<Int, Brew>>, toad: Int = brews.size) = db.withWriteTransaction {
+        dao.putSetting(Setting(TOAD, toad.toString()))
         dao.deleteAllTeas()
         dao.deleteAllDrafts()
         val ids = teas.map { full ->
@@ -190,7 +250,7 @@ class TeaRepository(private val db: ChaiDatabase, val photos: PhotoStore, privat
         private const val SESSION = "session"
         private const val RING_ASKED = "ring_asked"
 
-        /** Сколько чаепитий видела жаба. Удаление всей истории этот счёт не меняет. */
+        /** Сколько чаепитий видела жаба. Удаление всей истории этот счёт не меняет, удаление одной записи убавляет. */
         private const val TOAD = "toad"
         const val DEFAULT_CURRENCY = "€"
 

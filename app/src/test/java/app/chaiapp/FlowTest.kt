@@ -200,6 +200,55 @@ class FlowTest {
     }
 
     @Test
+    fun diaryEntryRepeatsDeletesAndComesBack() {
+        startForm("Лао Ча Тоу")
+        field("Упаковка, г").performScrollTo().performTextInput("50")
+        tap("Добавить в коллекцию")
+        waitFor("Осталось 50 г из 50")
+        tap("Заварить")
+        repeat(2) { tap("Пропустить") }
+        tap("Старт")
+        pass(11)
+        tap("Закончить")
+        waitFor("Как тебе чай?")
+        rule.onNodeWithContentDescription("5 из 5, отлично").performScrollTo().performClick()
+        tap("Сохранить в дневник")
+
+        // Жаба и неделя, запись открывается целиком
+        waitFor("Жаба знакомится")
+        waitFor("Вся история")
+        tap("Лао Ча Тоу")
+        waitFor("Удалить запись")
+        rule.onNodeWithText("Заварить так же").performScrollTo().performClick()
+        // Повтор начинается с промывки, как и обычное чаепитие
+        waitFor("Промывка")
+        Espresso.pressBack()
+        waitFor("Вся история")
+
+        tap("Лао Ча Тоу")
+        waitFor("Удалить запись")
+        rule.onNodeWithText("Удалить запись").performScrollTo().performClick()
+        waitFor("Запись удалена, 6 г снова в остатке")
+        // Записей не было и не стало: снова кот
+        waitFor("Дневник пустой")
+        tap("Отменить")
+        waitFor("Жаба знакомится")
+
+        tap("Вся история")
+        waitFor("История")
+        waitFor("Нажми на день со следом от чашки")
+        rule.onNodeWithContentDescription("Сегодня, записей: 1").performClick()
+        tap("Лао Ча Тоу")
+        tap("Открыть чай")
+        waitFor("Из дневника")
+        // Листаем до конца: под кнопкой «Заварить» строка не нажмётся
+        repeat(4) { rule.onRoot().performTouchInput { swipeUp() } }
+        rule.onNodeWithText("Все чаепития с этим чаем").performClick()
+        waitFor("Чаепития")
+        waitFor("Сначала вкусные")
+    }
+
+    @Test
     fun draftWaitsOnTheShelf() {
         startForm("Недописанный")
         Espresso.pressBack()

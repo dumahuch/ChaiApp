@@ -1,6 +1,7 @@
 package app.chaiapp.core.data
 
 import android.content.Context
+import androidx.room3.AutoMigration
 import androidx.room3.ColumnTypeConverters
 import androidx.room3.Dao
 import androidx.room3.Database
@@ -69,6 +70,12 @@ interface TeaDao {
     @Update
     suspend fun updateBrew(brew: Brew)
 
+    @Query("DELETE FROM brew WHERE id = :id")
+    suspend fun deleteBrew(id: Long)
+
+    @Query("SELECT MAX(at) FROM brew WHERE teaId = :teaId")
+    suspend fun lastBrewAt(teaId: Long): Long?
+
     @Query("SELECT * FROM draft ORDER BY savedAt DESC")
     fun drafts(): Flow<List<Draft>>
 
@@ -112,7 +119,9 @@ interface TeaDao {
  */
 @Database(
     entities = [Tea::class, Pack::class, Tweak::class, Brew::class, Draft::class, Setting::class],
-    version = 1,
+    version = 2,
+    // 2: у записи дневника появилось, сколько граммов ушло из остатка
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 @ColumnTypeConverters(Converters::class)
 abstract class ChaiDatabase : RoomDatabase() {
