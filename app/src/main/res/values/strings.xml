@@ -451,7 +451,7 @@
     <string name="backup_restore">Restore</string>
     <string name="backup_reading">Reading the file…</string>
     <string name="backup_restoring">Restoring…</string>
-    <string name="backup_footer">The copy holds your teas, diary and pictures. AI keys are not in it: on a new phone you’ll need to paste them again.</string>
+    <string name="backup_footer">The copy holds your teas, diary and pictures.</string>
     <string name="backup_saved">Copy saved</string>
     <string name="backup_failed">The copy wasn’t saved</string>
     <string name="backup_failed_space">The phone is out of space. Free some up or pick another folder</string>

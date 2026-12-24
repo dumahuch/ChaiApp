@@ -469,7 +469,7 @@
     <string name="backup_restore">Восстановить</string>
     <string name="backup_reading">Читаю файл…</string>
     <string name="backup_restoring">Восстанавливаю…</string>
-    <string name="backup_footer">В копии чаи, дневник и картинки. Ключей ИИ в ней нет: на новом телефоне их нужно вставить заново.</string>
+    <string name="backup_footer">В копии чаи, дневник и картинки.</string>
     <string name="backup_saved">Копия сохранена</string>
     <string name="backup_failed">Копия не сохранилась</string>
     <string name="backup_failed_space">В телефоне кончилось место. Освободи его или выбери другую папку</string>
