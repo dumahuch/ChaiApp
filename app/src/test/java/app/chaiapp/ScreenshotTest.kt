@@ -92,9 +92,15 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Снимки на разных окнах и размерах шрифта. Файлы: app/build/screenshots. */
+/**
+ * Снимки на разных окнах и размерах шрифта. Файлы: app/build/screenshots.
+ * Только снимки идут на Android 16: на 17 в Robolectric снимок бывает пустым или от прошлого кадра
+ * (robolectric#11392, roborazzi#912). Остальные тесты идут на 17. Починят: убрать [Config] здесь и в TourShots.
+ */
+@Config(sdk = [36])
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 abstract class Shots {
@@ -138,8 +144,7 @@ abstract class Shots {
 
     private fun take(name: String, content: @Composable () -> Unit) {
         val file = File("build/screenshots/$name.png")
-        // Компьютеру иногда не хватает памяти, и снимок выходит пустым. Такой снимок ничего не проверяет:
-        // убираем мусор и снимаем ещё раз
+        // Пустой снимок ничего не проверяет: если он всё же вышел, снимаем ещё раз и в конце падаем
         for (attempt in 1..attempts) {
             captureRoboImage(file) {
                 // Снимок делается сразу: картинки читаются без очереди, кот стоит на месте

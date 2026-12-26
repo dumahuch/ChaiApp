@@ -6,11 +6,13 @@ $sdk = Find-Sdk
 $adb = Join-Path $sdk 'platform-tools\adb.exe'
 $emulator = Join-Path $sdk 'emulator\emulator.exe'
 $apk = Join-Path $Results 'ChaiApp.apk'
-# Build (and test) only when the app code is newer than the last built file: a full build takes half an hour
+# Build (and test) only when the app code is newer than the last built file or the last build failed: it takes half an hour
+$summary = Join-Path $Results 'summary.txt'
+$passed = (Test-Path $summary) -and ((Get-Content $summary -First 1) -eq 'OK')
 $code = 'app\src\main', 'app\src\debug', 'app\build.gradle.kts', 'gradle\libs.versions.toml' |
     ForEach-Object { Join-Path $Root $_ } | Where-Object { Test-Path $_ }
 $changed = (Get-ChildItem $code -Recurse -File | Measure-Object LastWriteTime -Maximum).Maximum
-if ((Test-Path $apk) -and (Get-Item $apk).LastWriteTime -gt $changed) {
+if ($passed -and (Test-Path $apk) -and (Get-Item $apk).LastWriteTime -gt $changed) {
     Write-Host 'The app is already built from this code, starting the emulator.'
 } else {
     & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'build.ps1')
@@ -39,7 +41,6 @@ function Note([string]$text) { Write-Host $text; Add-Content -Path $report -Valu
 function A { & $adb -s $serial @args }
 
 Note "Virtual device: $avd"
-$summary = Join-Path $Results 'summary.txt'
 if (Test-Path $summary) { Note ('Tests at the last build: ' + (Get-Content $summary -First 1)) }
 $process = Start-Process -FilePath $emulator -ArgumentList @('-avd', $avd, '-port', "$port", '-read-only', '-no-snapshot', '-no-boot-anim') -PassThru
 try {

@@ -22,6 +22,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /** Снимок каждой подсказки. Файлы: app/build/screenshots/tour-окно-шрифт-номер.png. */
+// Android 16: причина у Shots в ScreenshotTest.kt
+@Config(sdk = [36])
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TourShots {
