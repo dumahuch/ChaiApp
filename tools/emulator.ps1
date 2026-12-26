@@ -209,7 +209,12 @@ try {
     # 'no' when it did not, 'no copy' when the emulator made none
     function Move-Phone([string]$transport) {
         Keep "===== $transport"
+        # A diary with something in it: the try before this one leaves a fresh install
         Open-App 'en-US'
+        $no = (Screen-Xml).SelectNodes('//node') | Where-Object { $_.text -like 'No thanks*' } | Select-Object -First 1
+        if ($no) { Tap-Text $no.text }
+        Tap-Text 'Diary'; Tap-Text 'Settings'; Tap-Text 'Test stand'; Tap-Text 'Eight sample teas'
+        Start-Sleep -Seconds 2
         A shell input keyevent 3 | Out-Null
         A shell run-as $package mkdir -p files/photos no_backup | Out-Null
         A shell run-as $package touch files/photos/move-mark.jpg files/move-other.txt no_backup/move-secret | Out-Null
@@ -258,6 +263,10 @@ try {
             if ($how -eq 'no copy') { Note "Transfer ($name): NOT TESTED, no copy was made"; continue }
             if ($how -eq 'no') { Note "Transfer ($name): NOTHING CAME BACK"; continue }
             Note "Transfer ($name), diary: came back $how"
+            # The first sample tea (its name in Russian) must be on the shelf
+            Open-App 'ru-RU'
+            if ((Screen-Xml).OuterXml -match '\u041C\u044D\u043D\u0445\u0430\u0439') { Note 'Transfer, teas: on the shelf' }
+            else { Note 'Transfer, teas: NOT SHOWN' }
             if (@(Files 'files/photos') -contains 'move-mark.jpg') { Note 'Transfer, photos: came back' } else { Note 'Transfer, photos: LOST' }
             if (@(Files 'no_backup') -contains 'move-secret') { Note 'Transfer, AI key folder: COPIED, MUST NOT BE' } else { Note 'Transfer, AI key folder: stayed behind' }
             if (@(Files 'files') -contains 'move-other.txt') { Note 'Transfer, other files: COPIED, MUST NOT BE' } else { Note 'Transfer, other files: stayed behind' }
