@@ -33,6 +33,7 @@ data class Prefs(
     val copiedBytes: Long = 0,
     /** На вопрос «показать, как тут всё устроено?» уже ответили. */
     val toured: Boolean = false,
+    val ai: AiPrefs = AiPrefs(),
 ) {
     companion object {
         fun of(settings: List<Setting>): Prefs {
@@ -45,6 +46,7 @@ data class Prefs(
                 copiedAt = saved[TeaRepository.COPIED_AT]?.toLongOrNull(),
                 copiedBytes = saved[TeaRepository.COPIED_BYTES]?.toLongOrNull() ?: 0,
                 toured = saved[TeaRepository.TOURED] == "1",
+                ai = AiPrefs.of(saved),
             )
         }
     }
@@ -87,6 +89,36 @@ class TeaRepository(private val db: ChaiDatabase, val photos: PhotoStore, privat
 
     /** Новые цены пойдут в этой валюте, прежние остаются в своей. */
     suspend fun setCurrency(currency: String) = dao.putSetting(Setting(CURRENCY, currency))
+
+    /* ИИ и деньги */
+
+    suspend fun setAiOn(on: Boolean) = dao.putSetting(Setting(AiPrefs.ON, if (on) "1" else "0"))
+
+    suspend fun setAiDraw(on: Boolean) = dao.putSetting(Setting(AiPrefs.DRAW, if (on) "1" else "0"))
+
+    suspend fun setAiKeyBad(bad: Boolean) = dao.putSetting(Setting(AiPrefs.KEY_BAD, if (bad) "1" else "0"))
+
+    /** Способ оплаты вместе с его числом: остатком или пределом. */
+    suspend fun setAiPay(pay: AiPay, balance: Long? = null, limit: Int? = null) = db.withWriteTransaction {
+        dao.putSetting(Setting(AiPrefs.PAY, pay.name))
+        balance?.let { dao.putSetting(Setting(AiPrefs.BALANCE, it.toString())) }
+        limit?.let { dao.putSetting(Setting(AiPrefs.LIMIT, it.toString())) }
+    }
+
+    /** Ключ удалён: остаток относился к его счёту. Траты месяца остаются. */
+    suspend fun forgetAiPay() = db.withWriteTransaction {
+        listOf(AiPrefs.PAY, AiPrefs.BALANCE, AiPrefs.KEY_BAD).forEach { dao.deleteSetting(it) }
+    }
+
+    /** Записать трату; меньше нуля: вернуть лишнее, когда пришёл точный счёт. */
+    suspend fun chargeAi(cost: Long) = db.withWriteTransaction {
+        if (cost == 0L) return@withWriteTransaction
+        val ai = Prefs.of(dao.settingsNow()).ai
+        val month = AiPrefs.monthOf(now())
+        dao.putSetting(Setting(AiPrefs.SPENT, (ai.spentIn(month) + cost).coerceAtLeast(0).toString()))
+        dao.putSetting(Setting(AiPrefs.SPENT_MONTH, month))
+        if (ai.pay == AiPay.Before) dao.putSetting(Setting(AiPrefs.BALANCE, (ai.balance - cost).coerceAtLeast(0).toString()))
+    }
 
     suspend fun setCopied(bytes: Long) = db.withWriteTransaction {
         dao.putSetting(Setting(COPIED_AT, now().toString()))
@@ -298,15 +330,33 @@ class TeaRepository(private val db: ChaiDatabase, val photos: PhotoStore, privat
 
     suspend fun draft(id: Long): Draft? = dao.draft(id)
 
-    suspend fun saveDraft(id: Long?, form: String) {
-        dao.putDraft(Draft(id = id ?: 0, savedAt = now(), form = form))
+    /** @return номер черновика. */
+    suspend fun saveDraft(id: Long?, form: String): Long {
+        val made = dao.putDraft(Draft(id = id ?: 0, savedAt = now(), form = form))
+        return id ?: made
+    }
+
+    /** Поправить черновик, если он ещё есть. [change] отдаёт null: оставить как есть. */
+    suspend fun changeDraft(id: Long, change: (String) -> String?): Boolean = db.withWriteTransaction {
+        val draft = dao.draft(id) ?: return@withWriteTransaction false
+        val next = change(draft.form) ?: return@withWriteTransaction false
+        dao.putDraft(draft.copy(form = next))
+        true
+    }
+
+    /** Картинка дорисовалась уже после того, как чай сохранили. Своё фото, поставленное за это время, не заменяем. */
+    suspend fun setPhoto(teaId: Long, photo: String, expected: String?): Boolean = db.withWriteTransaction {
+        val full = dao.tea(teaId) ?: return@withWriteTransaction false
+        if (full.tea.photo != expected) return@withWriteTransaction false
+        dao.updateTea(full.tea.copy(photo = photo))
+        true
     }
 
     suspend fun deleteDraft(id: Long) = dao.deleteDraft(id)
 
     /** Снимки, оставшиеся от брошенных форм. */
     suspend fun cleanPhotos() {
-        val inDrafts = dao.draftForms().mapNotNull(::draftPhoto)
+        val inDrafts = dao.draftForms().flatMap(::draftPhotos)
         photos.clean((dao.photos() + inDrafts).toSet(), now())
     }
 

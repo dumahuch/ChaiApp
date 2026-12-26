@@ -2,10 +2,14 @@ package app.chaiapp.feature.form
 
 import androidx.annotation.StringRes
 import app.chaiapp.R
+import app.chaiapp.core.ai.AnswerVessel
+import app.chaiapp.core.ai.Season
+import app.chaiapp.core.ai.TeaAnswer
 import app.chaiapp.core.data.Pack
 import app.chaiapp.core.data.Tea
 import app.chaiapp.core.data.TeaFull
 import app.chaiapp.core.data.TeaStatus
+import app.chaiapp.core.tea.NumbersFrom
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.tea.bestVessel
 import app.chaiapp.core.tea.clean
@@ -32,6 +36,20 @@ data class FieldError(@param:StringRes val text: Int, val args: List<Any> = empt
 /** Чего ещё не хватает, чтобы сохранить. */
 enum class Missing { Name, Type, Infusions }
 
+/** Слова, которыми приложение записывает ответ ИИ: их знают только тексты на нужном языке. */
+class AnswerWords(val season: (Season) -> String, val vessel: (AnswerVessel) -> String, val number: (Double) -> String)
+
+/** Что человек дал для запроса к ИИ. Пока [waiting], карточки ещё нет: открывается экран с фото, а не форма. */
+data class AskData(
+    val waiting: Boolean = false,
+    val pack: String? = null,
+    val leaf: String? = null,
+    val link: String = "",
+    val draw: Boolean = true,
+) {
+    val hasPhoto: Boolean get() = pack != null || leaf != null
+}
+
 /** Вся форма: новый чай и правка готового. Значения хранятся так, как их ввели. */
 data class FormState(
     val teaId: Long? = null,
@@ -48,6 +66,18 @@ data class FormState(
     val own: Set<Field> = emptySet(),
     /** Число промывок выбрано самим. */
     val ownRinses: Boolean = false,
+    val ask: AskData = AskData(),
+    /** Поля, которые заполнил ИИ: у них листик. Поправил, и он пропал. */
+    val ai: Set<Field> = emptySet(),
+    val aiType: Boolean = false,
+    /** Поля, для которых ИИ ничего не нашёл. */
+    val none: Set<Field> = emptySet(),
+    /** Точно такого чая ИИ не узнал. */
+    val low: Boolean = false,
+    /** Откуда время, вода и граммы, и правили ли их потом. */
+    val numbersFrom: NumbersFrom? = null,
+    val numbersEdited: Boolean = false,
+    val sources: List<String> = emptyList(),
 ) {
     val isEdit: Boolean get() = teaId != null
 
@@ -61,6 +91,15 @@ data class FormState(
         }
     val canSave: Boolean get() = missing.isEmpty() && errors.isEmpty()
 
+    /** Карточку заполнил ИИ, и её ещё не проверили. */
+    val fromAi: Boolean get() = !isEdit && (ai.isNotEmpty() || aiType)
+
+    /** Пустые поля, которые умеет заполнить ИИ. */
+    val holes: List<Field> get() = HOLES.filter { get(it).isBlank() }
+
+    /** Что ждёт человека после ответа ИИ: ошибки и то, чего он не нашёл. */
+    val waitingFields: List<Field> get() = Field.entries.filter { it in errors || (it in none && get(it).isBlank()) }
+
     fun with(field: Field, value: String): FormState = copy(
         values = values + (field to value.take(field.max)),
         errors = errors - field,
@@ -71,6 +110,75 @@ data class FormState(
             value.isBlank() -> own - field
             else -> own + field
         },
+        ai = ai - field,
+        none = none - field,
+        numbersEdited = numbersEdited || (numbersFrom != null && field in SCHEME_FIELDS),
+    )
+
+    /** Ответ ИИ на новый чай. Вписанные человеком название и тип не заменяются. */
+    fun answered(answer: TeaAnswer, words: AnswerWords): FormState {
+        val found = answer.fields(words)
+        val name = get(Field.Name).trim()
+        val filled = if (name.isEmpty()) found else found - Field.Name
+        val marks = filled.filterValues { it.isNotBlank() }.mapValues { (field, text) -> text.take(field.max) }
+        return copy(
+            type = type ?: answer.type,
+            rinses = answer.rinses ?: 0,
+            values = marks + (if (name.isEmpty()) emptyMap() else mapOf(Field.Name to name)),
+            errors = emptyMap(),
+            touched = true,
+            fromScheme = false,
+            // Тип, выбранный потом, не должен стереть то, что нашёл ИИ
+            own = SCHEME_FIELDS.filter { it in marks }.toSet(),
+            ownRinses = answer.rinses != null,
+            ask = ask.copy(waiting = false),
+            ai = marks.keys,
+            aiType = type == null && answer.type != null,
+            none = HOLES.filter { it !in marks }.toSet(),
+            low = answer.low,
+            numbersFrom = answer.from.takeIf { answer.gongfu.isNotEmpty() || answer.western.isNotEmpty() },
+            numbersEdited = false,
+            sources = if (answer.usedLink && ask.link.isNotEmpty()) listOf(ask.link) else emptyList(),
+        ).checkedAll()
+    }
+
+    /** Ответ ИИ на готовую карточку: заполняются только пустые поля. */
+    fun refilled(answer: TeaAnswer, words: AnswerWords): FormState {
+        val wanted = holes.toMutableSet()
+        // Вес и вкус проливов имеют смысл только вместе с самими проливами
+        if (Field.Gongfu in wanted) wanted += listOf(Field.GongfuRatio, Field.GongfuNotes).filter { get(it).isBlank() }
+        if (Field.Western in wanted) wanted += listOf(Field.WesternRatio).filter { get(it).isBlank() }
+        val marks = answer.fields(words).filter { (field, text) -> field in wanted && text.isNotBlank() }.mapValues { (field, text) -> text.take(field.max) }
+        val numbers = marks.keys.any { it in SCHEME_FIELDS }
+        return copy(
+            values = values + marks,
+            errors = errors - marks.keys,
+            touched = touched || marks.isNotEmpty(),
+            fromScheme = fromScheme && !numbers,
+            own = own + marks.keys.filter { it in SCHEME_FIELDS },
+            ai = ai + marks.keys,
+            none = HOLES.filter { it in wanted && it !in marks }.toSet(),
+            numbersEdited = numbersEdited || (numbers && numbersFrom != null),
+            numbersFrom = numbersFrom ?: answer.from.takeIf { numbers },
+        )
+    }
+
+    private fun TeaAnswer.fields(words: AnswerWords): Map<Field, String> = mapOf(
+        Field.Name to name,
+        Field.TempMin to (waterMin ?: waterMax)?.toString().orEmpty(),
+        Field.TempMax to (waterMax ?: waterMin)?.toString().orEmpty(),
+        Field.RinseSec to rinseSec?.toString().orEmpty(),
+        Field.Rest to restSec?.toString().orEmpty(),
+        Field.Gongfu to gongfu.joinToString(", "),
+        Field.GongfuNotes to gongfuNotes.joinToString("\n"),
+        Field.Western to western.joinToString(", "),
+        Field.GongfuRatio to gongfuRatio?.let(words.number).orEmpty(),
+        Field.WesternRatio to westernRatio?.let(words.number).orEmpty(),
+        Field.Taste to taste.joinToString(", "),
+        Field.Region to region,
+        Field.Processing to processing,
+        Field.BestVessel to vessel?.let(words.vessel).orEmpty(),
+        Field.Harvest to listOfNotNull(season?.let(words.season), year?.toString()).joinToString(" ").replaceFirstChar { it.uppercase() },
     )
 
     /** Проверка после ухода из поля. Границы температуры зависят друг от друга, поэтому проверяются вместе. */
@@ -88,11 +196,12 @@ data class FormState(
         errors = if (count > 0) errors else errors - Field.RinseSec - Field.Rest,
         touched = true,
         ownRinses = true,
+        numbersEdited = numbersEdited || numbersFrom != null,
     )
 
     /** Тип подставляет обычную схему. Вписанное самим не заменяет, а при своих проливах не меняет ничего. */
     fun withType(next: TeaType, format: (Double) -> String): FormState {
-        val typed = copy(type = next, touched = true)
+        val typed = copy(type = next, touched = true, aiType = false)
         if (isEdit || Field.Gongfu in own || Field.Western in own) return typed
         val s = next.scheme
         val count = if (ownRinses) rinses else s.rinses
@@ -112,6 +221,8 @@ data class FormState(
             values = values + filled,
             errors = errors - filled.keys,
             fromScheme = own.isEmpty() && s.gongfu.isNotEmpty(),
+            numbersFrom = if (s.gongfu.isNotEmpty()) NumbersFrom.Type else null,
+            numbersEdited = own.isNotEmpty() || ownRinses,
         )
         // Своя граница рядом с подставленной может ей противоречить: сказать сразу
         return if (Field.TempMin in own || Field.TempMax in own) result.checked(Field.TempMin) else result
@@ -176,6 +287,21 @@ data class FormState(
         put("fromScheme", fromScheme)
         put("own", JSONArray(own.map { it.name }))
         put("ownRinses", ownRinses)
+        if (ask != AskData()) {
+            put("waiting", ask.waiting)
+            // По этим именам снимки находят копия и уборка (draftPhotos)
+            ask.pack?.let { put("pack", it) }
+            ask.leaf?.let { put("leaf", it) }
+            put("link", ask.link)
+            put("draw", ask.draw)
+        }
+        put("ai", JSONArray(ai.map { it.name }))
+        put("aiType", aiType)
+        put("none", JSONArray(none.map { it.name }))
+        put("low", low)
+        numbersFrom?.let { put("numbersFrom", it.name) }
+        put("numbersEdited", numbersEdited)
+        put("sources", JSONArray(sources))
         put("values", JSONObject().apply { values.forEach { (field, text) -> put(field.name, text) } })
     }.toString()
 
@@ -203,6 +329,9 @@ data class FormState(
             bestVessel = get(Field.BestVessel).trim(),
             note = get(Field.Note).trim(),
             photo = photo,
+            numbersFrom = numbersFrom,
+            numbersEdited = numbersFrom != null && numbersEdited,
+            sources = sources,
         )
         return when {
             before == null -> tea.copy(vessel = bestVessel(tea.bestVessel, tea))
@@ -233,6 +362,7 @@ data class FormState(
         const val MAX_INFUSIONS = 20
         private const val MAX_TASTES = 5
         private const val DEFAULT_TEMP = 95
+        private val HOLES = listOf(Field.Gongfu, Field.Western, Field.Taste, Field.Region, Field.Processing, Field.BestVessel, Field.Harvest)
         private val SCHEME_FIELDS = setOf(
             Field.TempMin, Field.TempMax, Field.RinseSec, Field.Rest,
             Field.Gongfu, Field.Western, Field.GongfuRatio, Field.WesternRatio,
@@ -250,6 +380,9 @@ data class FormState(
                 type = tea.type,
                 rinses = tea.rinses,
                 photo = tea.photo,
+                numbersFrom = tea.numbersFrom,
+                numbersEdited = tea.numbersEdited,
+                sources = tea.sources,
                 values = mapOf(
                     Field.Name to tea.name,
                     Field.TempMin to tea.tempMin.toString(),
@@ -291,10 +424,42 @@ data class FormState(
                 own = json.optJSONArray("own")?.let { list -> SCHEME_FIELDS.filter { field -> (0 until list.length()).any { list.getString(it) == field.name } }.toSet() }
                     ?: if (json.getBoolean("fromScheme")) emptySet() else SCHEME_FIELDS.filter { values.optString(it.name).isNotBlank() }.toSet(),
                 ownRinses = json.optBoolean("ownRinses"),
+                ask = AskData(
+                    waiting = json.optBoolean("waiting"),
+                    pack = json.optString("pack").ifEmpty { null },
+                    leaf = json.optString("leaf").ifEmpty { null },
+                    link = json.optString("link"),
+                    draw = json.optBoolean("draw", true),
+                ),
+                ai = json.fields("ai"),
+                aiType = json.optBoolean("aiType"),
+                none = json.fields("none"),
+                low = json.optBoolean("low"),
+                numbersFrom = NumbersFrom.entries.firstOrNull { it.name == json.optString("numbersFrom") },
+                numbersEdited = json.optBoolean("numbersEdited"),
+                sources = json.optJSONArray("sources")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty().filter { it.startsWith("https://") },
             )
         }.getOrNull()
+
+        private fun JSONObject.fields(name: String): Set<Field> {
+            val saved = optJSONArray(name) ?: return emptySet()
+            val names = List(saved.length()) { saved.getString(it) }
+            return Field.entries.filter { it.name in names }.toSet()
+        }
     }
 }
+
+/** Адрес страницы магазина: «shop.com/tea» становится https. Пустая строка: ссылки нет. Null: это не адрес. */
+fun linkOf(text: String): String? {
+    val typed = text.trim()
+    if (typed.isEmpty()) return ""
+    val full = if (Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:").containsMatchIn(typed) && !Regex("^[^/:]+\\.[^/:]+:\\d+").containsMatchIn(typed)) typed else "https://$typed"
+    val ok = full.length <= 1000 && Regex("^https://[^\\s./@:]+(\\.[^\\s./@:]+)+(/\\S*|\\?\\S*)?$", RegexOption.IGNORE_CASE).matches(full)
+    return if (ok) full else null
+}
+
+/** «https://shop.com/tea» это shop.com. */
+fun hostOf(link: String): String = link.removePrefix("https://").substringBefore('/').substringBefore('?').removePrefix("www.")
 
 /** Удалённый чай править уже нельзя. */
 val TeaFull.isGone: Boolean get() = tea.status == TeaStatus.Gone

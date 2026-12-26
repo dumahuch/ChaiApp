@@ -10,6 +10,11 @@ foreach ($old in @('screenshots', 'ChaiApp.apk', 'build.log', 'lint.txt', 'tests
     if (Test-Path $p) { Remove-Item -Recurse -Force $p }
 }
 
+# Dropped from the project. Claude can write into this folder but not delete from it.
+foreach ($gone in @('app\src\debug\AndroidManifest.xml', 'app\src\main\java\app\chaiapp\feature\probe\ProbeViewModel.kt')) {
+    if (Test-Path $gone) { Remove-Item -Force $gone }
+}
+
 Write-Host 'Building. The first run downloads a lot and can take 10-20 minutes.'
 $log = New-Object IO.StreamWriter((Join-Path $Results 'build.log'), $false, (New-Object Text.UTF8Encoding $false))
 cmd /c 'gradlew.bat testDebugUnitTest assembleDebug lintDebug --continue --console=plain 2>&1' | ForEach-Object {

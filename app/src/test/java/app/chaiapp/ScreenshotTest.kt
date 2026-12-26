@@ -37,8 +37,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
-import app.chaiapp.core.ai.AiError
-import app.chaiapp.core.ai.AiResult
 import app.chaiapp.core.theme.ChaiColors
 import app.chaiapp.core.theme.ChaiTheme
 import app.chaiapp.core.data.Brew
@@ -81,9 +79,7 @@ import app.chaiapp.feature.home.ShelfUi
 import app.chaiapp.feature.home.Tab
 import app.chaiapp.feature.home.buildShelf
 import app.chaiapp.feature.stand.Samples
-import app.chaiapp.feature.probe.KeyStatus
 import app.chaiapp.feature.probe.ProbeContent
-import app.chaiapp.feature.probe.ProbeUi
 import java.io.File
 import java.util.Locale
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -343,15 +339,7 @@ class FormShots : Shots() {
 
     @Test
     fun probe() = shoot("probe", english = false) {
-        ProbeContent(
-            ui = ProbeUi(key = KeyStatus.Saved, result = AiResult.Failed(AiError.Denied, "HTTP 403 PERMISSION_DENIED: Your project has been denied access.")),
-            timer = TimerState.Done(lateMillis = 180, screenWasOn = false),
-            onBack = {},
-            onSaveKey = { _, _ -> },
-            onDeleteKey = {},
-            onSend = {},
-            onCopy = {},
-        )
+        ProbeContent(TimerState.Done(lateMillis = 180, screenWasOn = false), {})
     }
 }
 
@@ -369,7 +357,7 @@ class SheetShots : Shots() {
     fun sheetQuick() = shoot("sheet-quick", english = false, on = setOf("phone", "narrow")) { Sheet { QuickSheet(shelf(Samples.teas(now)).recent, {}, {}, {}) } }
 
     @Test
-    fun sheetLeave() = shoot("sheet-leave", english = false, on = setOf("phone", "narrow")) { Sheet { LeaveSheet(false, {}, {}, {}) } }
+    fun sheetLeave() = shoot("sheet-leave", english = false, on = setOf("phone", "narrow")) { Sheet { LeaveSheet(false, false, {}, {}, {}) } }
 }
 
 class SettingsShots : Shots() {

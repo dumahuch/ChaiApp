@@ -13,7 +13,7 @@ enum class TourChapter(val title: Int) {
 }
 
 /** Какой экран с примером стоит под подсказкой. */
-enum class TourScene { Shelf, Form, Card, CardVessel, CardTuned, Timer, TimerRest, Rate, Diary, Record, History, Settings }
+enum class TourScene { Shelf, Form, Ask, Check, Card, CardVessel, CardTuned, Timer, TimerRest, Rate, Diary, Record, History, Settings, Helper }
 
 /**
  * Одна подсказка. [targets]: метки частей, которые окажутся в окне, сверху вниз.
@@ -45,6 +45,8 @@ fun tourSteps(pets: Boolean): List<TourStep> = with(TourChapter.entries) {
         step(shelf, TourScene.Shelf, R.string.tour_shelf3, R.string.tour_shelf3_text, "go"),
         step(new, TourScene.Shelf, R.string.tour_new1, R.string.tour_new1_text, "add"),
         step(new, TourScene.Form, R.string.tour_new2, R.string.tour_new2_text, "form-name", "form-type"),
+        step(new, TourScene.Ask, R.string.tour_photo, R.string.tour_photo_text, "ask-shots"),
+        step(new, TourScene.Check, R.string.tour_check, R.string.tour_check_text, "check"),
         step(card, TourScene.Card, R.string.tour_card1, R.string.tour_card1_text, "card-name", "card-type", "card-taste"),
         step(card, TourScene.CardVessel, R.string.tour_card2, R.string.tour_card2_text, "sheet"),
         step(card, TourScene.CardTuned, R.string.tour_card3, R.string.tour_card3_text, "grams", "reset"),
@@ -64,10 +66,11 @@ fun tourSteps(pets: Boolean): List<TourStep> = with(TourChapter.entries) {
         step(diary, TourScene.Record, R.string.tour_diary4, R.string.tour_diary4_text, "record", "again"),
         step(diary, TourScene.History, R.string.tour_diary5, R.string.tour_diary5_text, "month", item = 1),
         step(settings, TourScene.Diary, R.string.tour_set1, R.string.tour_set1_text, "settings"),
-        // Строки списка настроек: заголовок, затем по два на раздел (подпись и карточка)
-        step(settings, TourScene.Settings, R.string.tour_set2, R.string.tour_set2_text, "sound", item = 1),
-        step(settings, TourScene.Settings, R.string.tour_set3, R.string.tour_set3_text, "backup", item = 3),
-        step(settings, TourScene.Settings, R.string.tour_icon, R.string.tour_icon_text, "icon", item = 5),
-        step(settings, TourScene.Settings, R.string.tour_set4, R.string.tour_set4_text, "explain", item = 7),
+        step(settings, TourScene.Helper, R.string.tour_ai, R.string.tour_ai_text, "ai-money", item = 1),
+        // Строки списка настроек: заголовок, ИИ-помощник, затем по два на раздел (подпись и карточка)
+        step(settings, TourScene.Settings, R.string.tour_set2, R.string.tour_set2_text, "sound", item = 2),
+        step(settings, TourScene.Settings, R.string.tour_set3, R.string.tour_set3_text, "backup", item = 4),
+        step(settings, TourScene.Settings, R.string.tour_icon, R.string.tour_icon_text, "icon", item = 6),
+        step(settings, TourScene.Settings, R.string.tour_set4, R.string.tour_set4_text, "explain", item = 8),
     ).filter { pets || !it.pets }
 }

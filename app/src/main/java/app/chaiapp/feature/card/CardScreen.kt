@@ -112,6 +112,7 @@ import app.chaiapp.core.ui.waterText
 import app.chaiapp.feature.diary.bestBrew
 import app.chaiapp.feature.diary.dayText
 import app.chaiapp.feature.diary.shortVesselText
+import app.chaiapp.feature.form.hostOf
 import java.io.File
 
 class CardActions(
@@ -129,6 +130,8 @@ class CardActions(
     val onDelete: () -> Unit = {},
     val onBrewEntry: (Long) -> Unit = {},
     val onLog: () -> Unit = {},
+    /** Открыть страницу, с которой ИИ взял сведения. */
+    val onSource: (String) -> Unit = {},
 )
 
 private enum class CardSheet { Vessel, Volume, Grams, Pack, Delete }
@@ -189,7 +192,7 @@ fun CardScreen(
                 if (full.packTotal > 0) StockCard(full, now, onPack = { sheet = CardSheet.Pack }, onArchive = actions.onArchive)
                 if (tea.infusions.isNotEmpty()) InfusionsCard(full)
                 if (brews.isNotEmpty()) DiaryCard(full, brews, now, actions)
-                AboutCard(full)
+                AboutCard(full, actions.onSource)
                 ChaiCard(tint = tint, padding = RowsOnlyPadding) {
                     ChaiRow(stringResource(R.string.card_edit), Modifier.tourAnchor("edit", 0.dp), first = true, onClick = actions.onEdit)
                     if (!full.isLow) {
@@ -455,7 +458,7 @@ private fun StepTime(full: TeaFull, step: String) {
 }
 
 @Composable
-private fun AboutCard(full: TeaFull) {
+private fun AboutCard(full: TeaFull, onSource: (String) -> Unit) {
     val tea = full.tea
     val last = full.packs.lastOrNull()
     val price = last?.price?.takeIf { it > 0 }?.let {
@@ -474,12 +477,22 @@ private fun AboutCard(full: TeaFull) {
         R.string.shop to last?.shop.orEmpty(),
         R.string.price to price.orEmpty(),
     ).filter { it.second.isNotEmpty() }
-    if (rows.isEmpty() && tea.note.isEmpty()) return
+    val from = tea.numbersFrom?.takeIf { tea.infusions.isNotEmpty() }
+    val source = tea.sources.firstOrNull()
+    val hasRows = rows.isNotEmpty() || from != null || source != null
+    if (!hasRows && tea.note.isEmpty()) return
     ChaiCard(tint = tea.type.colors.tint, padding = if (tea.note.isEmpty()) RowsPadding else PaddingValues(ChaiSpace.s5)) {
-        if (rows.isNotEmpty()) SectionLabel(stringResource(R.string.about_tea))
+        if (hasRows) SectionLabel(stringResource(R.string.about_tea))
         rows.forEachIndexed { index, (title, value) -> ChaiRow(stringResource(title), value = value, first = index == 0) }
+        if (from != null) {
+            ChaiRow(
+                stringResource(R.string.numbers_from), value = stringResource(from.label),
+                caption = if (tea.numbersEdited) stringResource(R.string.numbers_edited) else null, first = rows.isEmpty(),
+            )
+        }
+        if (source != null) ChaiRow(stringResource(R.string.source), value = hostOf(source), first = rows.isEmpty() && from == null, onClick = { onSource(source) })
         if (tea.note.isNotEmpty()) {
-            SectionLabel(stringResource(R.string.my_note), Modifier.padding(top = if (rows.isEmpty()) 0.dp else ChaiSpace.s3))
+            SectionLabel(stringResource(R.string.my_note), Modifier.padding(top = if (!hasRows) 0.dp else ChaiSpace.s3))
             Text(tea.note, style = ChaiType.body, color = ChaiColors.ink)
         }
     }

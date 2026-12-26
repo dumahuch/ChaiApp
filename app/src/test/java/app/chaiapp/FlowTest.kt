@@ -58,6 +58,7 @@ class FlowTest {
 
     private fun startForm(name: String) {
         tap("Добавить чай")
+        tap("Заполнить вручную")
         waitFor("Новый чай")
         field("Название").performTextInput(name)
         tap("Выбрать")
@@ -69,6 +70,7 @@ class FlowTest {
     @Test
     fun addTuneArchiveAndBringBack() {
         tap("Добавить чай")
+        tap("Заполнить вручную")
         waitFor("Новый чай")
         rule.onNodeWithText("Добавить в коллекцию").assertIsNotEnabled()
         rule.onNodeWithText("Не хватает: названия, типа, времени проливов").assertIsDisplayed()

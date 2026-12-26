@@ -51,3 +51,6 @@ enum class WaterStage {
         }
     }
 }
+
+/** Откуда время, вода и граммы на карточке. */
+enum class NumbersFrom { Package, Page, Knowledge, Type }

@@ -5,20 +5,30 @@ import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.chaiapp.ChaiApplication
 import app.chaiapp.chai
 import app.chaiapp.core.data.TeaRepository
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.ui.appLocale
 import app.chaiapp.core.ui.numberText
+import app.chaiapp.feature.ai.AiDesk
+import app.chaiapp.feature.ai.AiGate
+import app.chaiapp.feature.ai.AiTarget
+import app.chaiapp.feature.ai.AskState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -29,7 +39,7 @@ sealed interface FormResult {
     data object Closed : FormResult
 }
 
-class FormViewModel(private val app: Application, private val repository: TeaRepository, private val saved: SavedStateHandle) : ViewModel() {
+class FormViewModel(private val app: Application, private val repository: TeaRepository, private val desk: AiDesk, private val saved: SavedStateHandle) : ViewModel() {
     private val teaId = saved.get<String>("tea")?.toLongOrNull()
     private val draftId = saved.get<String>("draft")?.toLongOrNull()
 
@@ -45,11 +55,43 @@ class FormViewModel(private val app: Application, private val repository: TeaRep
     /** Поле с ошибкой, к которому надо подвинуть экран. */
     var jumpTo by mutableStateOf<Field?>(null)
     private var saving = false
+
+    /** О чём этот экран говорит с ИИ: о готовой карточке или о черновике. Новый чай без черновика ИИ не касался. */
+    private val target: AiTarget? = teaId?.let { AiTarget.Card(it) } ?: draftId?.let { AiTarget.Draft(it) }
+
+    /** Дозаполнение карточки: ожидание, ошибка. */
+    val ask: StateFlow<AskState?> = desk.asks.map { it[target] }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val drawing: StateFlow<Boolean> = desk.drawing.map { target in it }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** Почему запрос не ушёл. */
+    var gate by mutableStateOf<AiGate?>(null)
+    var drawFailed by mutableStateOf(false)
+
+    /** Сколько полей дозаполнил ИИ; null: об этом уже сказали. */
+    var refilled by mutableStateOf<Int?>(null)
     private var photoJob: Job? = null
 
     val currency: StateFlow<String> = repository.currency.stateIn(viewModelScope, SharingStarted.Eagerly, TeaRepository.DEFAULT_CURRENCY)
 
     init {
+        teaId?.let { desk.edit(it, open = true) }
+        if (draftId != null) desk.clear(AiTarget.Draft(draftId))
+        viewModelScope.launch {
+            desk.drawn.filter { it.target == target }.collect { drawn ->
+                if (drawn.photo == null) drawFailed = true else change { it.copy(photo = drawn.photo, touched = true) }
+            }
+        }
+        viewModelScope.launch {
+            ask.filterIsInstance<AskState.Done>().collect { done ->
+                if (teaId == null) return@collect
+                // Карточка могла ещё читаться: ответ дождётся её
+                snapshotFlow { form }.first { it != null }
+                val before = form?.ai.orEmpty()
+                change { it.refilled(done.answer, words) }
+                refilled = (form?.ai.orEmpty() - before).size
+                desk.clear(AiTarget.Card(teaId))
+            }
+        }
         // Android мог закрыть приложение, пока форма была открыта: тогда продолжаем с того же места
         val kept = saved.get<String>(FORM)?.let(FormState::fromJson)
         if (kept != null) {
@@ -69,6 +111,42 @@ class FormViewModel(private val app: Application, private val repository: TeaRep
     fun photo(name: String) = repository.photos.file(name)
     private fun number(value: Double) = numberText(value, app.resources.appLocale())
 
+    private val words: AnswerWords get() = (app as ChaiApplication).answerWords()
+
+    /** Дозаполнить пустые поля готовой карточки. */
+    fun refill() {
+        val current = form ?: return
+        val id = teaId ?: return
+        viewModelScope.launch {
+            desk.clear(AiTarget.Card(id))
+            gate = desk.refill(id, current).takeIf { it != AiGate.Open }
+        }
+    }
+
+    fun cancelRefill() {
+        target?.let(desk::cancel)
+    }
+
+    fun dismissError() {
+        target?.let(desk::clear)
+    }
+
+    /** Нарисовать картинку из снимка: сам снимок в карточку не попадает. */
+    fun redraw(uri: Uri) {
+        val to = target ?: return
+        importing = true
+        viewModelScope.launch {
+            val name = repository.photos.import(uri)
+            importing = false
+            val current = form ?: return@launch
+            if (name == null) {
+                photoFailed = true
+            } else {
+                gate = desk.redraw(to, name, current[Field.Name].trim(), current.type ?: TeaType.Other, current.photo).takeIf { it != AiGate.Open }
+            }
+        }
+    }
+
     private fun change(block: (FormState) -> FormState) {
         val next = form?.let(block) ?: return
         form = next
@@ -79,11 +157,16 @@ class FormViewModel(private val app: Application, private val repository: TeaRep
     fun leave(field: Field) = change { it.checked(field) }
     fun setType(type: TeaType) = change { it.withType(type, ::number) }
     fun stepRinses(direction: Int) = change { it.withRinses(it.rinses + direction) }
-    fun removePhoto() = change { it.copy(photo = null, touched = true) }
+    fun removePhoto() {
+        target?.let(desk::cancelDrawing)
+        change { it.copy(photo = null, touched = true) }
+    }
 
     fun cameraTarget(): Uri = repository.photos.cameraTarget()
 
     fun importPhoto(uri: Uri) {
+        // Своё фото важнее картинки, которая ещё рисуется
+        target?.let(desk::cancelDrawing)
         importing = true
         photoJob = viewModelScope.launch {
             val name = repository.photos.import(uri)
@@ -104,6 +187,7 @@ class FormViewModel(private val app: Application, private val repository: TeaRep
         viewModelScope.launch {
             val ready = checked.copy(photo = photoWhenLoaded())
             val id = repository.saveTea(teaId, ready.draftId) { old, now -> ready.toTea(old, now) to ready.toPacks(old?.packs.orEmpty(), currency.value) }
+            if (draftId != null) desk.moved(draftId, id)
             finish(if (teaId == null) FormResult.Added(id) else FormResult.Saved)
         }
     }
@@ -115,7 +199,10 @@ class FormViewModel(private val app: Application, private val repository: TeaRep
     }
 
     fun keepDraft() = closing { repository.saveDraft(it.draftId, it.copy(photo = photoWhenLoaded()).toJson()) }
-    fun discard() = closing { form -> form.draftId?.let { repository.deleteDraft(it) } }
+    fun discard() = closing { form ->
+        target?.let(desk::cancelDrawing)
+        form.draftId?.let { repository.deleteDraft(it) }
+    }
 
     private fun closing(block: suspend (FormState) -> Unit) {
         val current = form ?: return
@@ -132,8 +219,12 @@ class FormViewModel(private val app: Application, private val repository: TeaRep
         result = value
     }
 
+    override fun onCleared() {
+        teaId?.let { desk.edit(it, open = false) }
+    }
+
     companion object {
         private const val FORM = "form"
-        val Factory = viewModelFactory { initializer { FormViewModel(chai, chai.repository, createSavedStateHandle()) } }
+        val Factory = viewModelFactory { initializer { FormViewModel(chai, chai.repository, chai.ai, createSavedStateHandle()) } }
     }
 }

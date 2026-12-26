@@ -14,6 +14,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.chaiapp.R
+import app.chaiapp.core.data.AiPay
 import app.chaiapp.core.data.Prefs
 import app.chaiapp.core.data.TimerSound
 import app.chaiapp.core.theme.ChaiSize
@@ -22,12 +23,15 @@ import app.chaiapp.core.ui.ChaiCard
 import app.chaiapp.core.ui.ChaiRow
 import app.chaiapp.core.ui.ChaiSheet
 import app.chaiapp.core.ui.PickRow
+import app.chaiapp.core.ui.RowsOnlyPadding
 import app.chaiapp.core.ui.ScreenList
 import app.chaiapp.core.ui.ScreenTitle
 import app.chaiapp.core.ui.SectionLabel
 import app.chaiapp.core.ui.SheetTitle
 import app.chaiapp.core.ui.SwitchRow
+import app.chaiapp.core.ui.moneyText
 import app.chaiapp.core.ui.tourAnchor
+import app.chaiapp.feature.ai.AiUi
 import app.chaiapp.feature.tour.TourChapter
 
 class SettingsActions(
@@ -41,6 +45,7 @@ class SettingsActions(
     val onExplain: (TourChapter?) -> Unit = {},
     /** Только в отладочной сборке: экран с образцами. */
     val onStand: (() -> Unit)? = null,
+    val onAi: () -> Unit = {},
 )
 
 private class SoundText(val name: Int, val note: Int)
@@ -66,10 +71,17 @@ private enum class SettingsSheet { Sound, Currency, Icon, Tour }
 
 /** [copied]: когда сохранена последняя копия, уже словами. */
 @Composable
-fun SettingsScreen(prefs: Prefs, copied: String?, actions: SettingsActions, icon: AppIcon = AppIcon.Cat) {
+fun SettingsScreen(prefs: Prefs, copied: String?, actions: SettingsActions, icon: AppIcon = AppIcon.Cat, ai: AiUi? = null) {
     var sheet by rememberSaveable { mutableStateOf<SettingsSheet?>(null) }
     ScreenList {
         item("title") { ScreenTitle(stringResource(R.string.settings_title), Modifier.widthIn(max = ChaiSize.contentMax)) }
+        if (ai != null) {
+            item("ai") {
+                ChaiCard(Modifier.widthIn(max = ChaiSize.contentMax), padding = RowsOnlyPadding) {
+                    ChaiRow(stringResource(R.string.ai_title), caption = aiNote(ai), value = aiValue(ai), first = true, onClick = actions.onAi)
+                }
+            }
+        }
         section("timer", R.string.settings_timer, "sound") {
             ChaiRow(stringResource(R.string.settings_sound), value = stringResource(soundText(prefs.sound).name), first = true) {
                 sheet = SettingsSheet.Sound
@@ -127,6 +139,19 @@ fun SettingsScreen(prefs: Prefs, copied: String?, actions: SettingsActions, icon
         null -> Unit
     }
 }
+
+@Composable
+private fun aiNote(ai: AiUi): String = when {
+    !ai.connected -> stringResource(R.string.ai_row_none)
+    !ai.prefs.on -> stringResource(R.string.ai_row_off)
+    ai.prefs.keyBad -> stringResource(R.string.ai_row_bad)
+    ai.prefs.pay == AiPay.Before -> stringResource(R.string.ai_row_balance, moneyText(ai.prefs.balance))
+    else -> stringResource(R.string.ai_row_spent, moneyText(ai.spent), ai.prefs.limit.toString())
+}
+
+@Composable
+private fun aiValue(ai: AiUi): String =
+    stringResource(if (!ai.connected) R.string.ai_state_none else if (!ai.prefs.on) R.string.ai_state_off else R.string.ai_service)
 
 private fun androidx.compose.foundation.lazy.LazyListScope.section(key: String, title: Int, anchor: String? = null, rows: @Composable ColumnScope.() -> Unit) {
     item("$key-label") {

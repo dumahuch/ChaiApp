@@ -20,8 +20,8 @@ android {
         applicationId = "app.chaiapp"
         minSdk = 31
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 2
+        versionName = "0.2"
     }
 
     // Один ключ подписи для всех сборок: новая сборка встаёт поверх старой. В git не попадает.

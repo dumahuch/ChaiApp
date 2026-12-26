@@ -195,7 +195,7 @@ fun PickRow(title: String, selected: Boolean, onClick: () -> Unit, caption: Stri
 
 /** Строка со значком слева: действие в шторке. */
 @Composable
-fun ActionRow(icon: Int, title: String, onClick: () -> Unit, first: Boolean = false) {
+fun ActionRow(icon: Int, title: String, onClick: () -> Unit, first: Boolean = false, caption: String? = null) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -207,7 +207,56 @@ fun ActionRow(icon: Int, title: String, onClick: () -> Unit, first: Boolean = fa
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RowIcon(icon)
-        Text(title, style = ChaiType.body, color = ChaiColors.ink)
+        RowTitle(title, caption, null, false)
+    }
+}
+
+/** Раскрывающаяся строка карточки: стрелка вниз, содержимое тут же под ней. */
+@Composable
+fun FoldRow(title: String, open: Boolean, onToggle: () -> Unit, content: @Composable () -> Unit) {
+    SplitRow(
+        Modifier
+            .semantics { if (open) collapse { onToggle(); true } else expand { onToggle(); true } }
+            .clickable(role = Role.Button, onClick = onToggle)
+            .heightIn(min = ChaiSize.touch)
+            .padding(vertical = ChaiSpace.s2),
+        left = { Text(title, style = ChaiType.strong, color = ChaiColors.ink) },
+        right = { Icon(painterResource(R.drawable.ic_down), null, Modifier.size(20.dp).rotate(if (open) 180f else 0f), tint = ChaiColors.inkSoft) },
+    )
+    if (open) content()
+}
+
+/** Дело за пределами приложения: номер в кружке и что сделать. */
+@Composable
+fun NumberedStep(number: Int, text: String, extra: @Composable () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s3)) {
+        val side = with(LocalDensity.current) { 28.dp * fontScale.coerceAtLeast(1f) }
+        Box(Modifier.size(side).border(1.dp, ChaiColors.outline, ChaiShape.pill), contentAlignment = Alignment.Center) {
+            Text(number.toString(), style = ChaiType.label, color = ChaiColors.ink)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(ChaiSpace.s2)) {
+            Text(text, style = ChaiType.body, color = ChaiColors.ink, modifier = Modifier.padding(top = 2.dp))
+            extra()
+        }
+    }
+}
+
+/** Адрес сайта: касание копирует. */
+@Composable
+fun AddressChip(address: String, label: String, onCopy: () -> Unit) {
+    Row(
+        Modifier
+            .clip(ChaiShape.field)
+            .background(ChaiColors.surfaceHigh, ChaiShape.field)
+            .border(1.dp, ChaiColors.outline, ChaiShape.field)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onCopy)
+            .heightIn(min = ChaiSize.touch)
+            .padding(horizontal = ChaiSpace.s4, vertical = ChaiSpace.s2),
+        horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(address, style = ChaiType.label, color = ChaiColors.ink, modifier = Modifier.weight(1f, fill = false))
+        Icon(painterResource(R.drawable.ic_copy), null, Modifier.size(18.dp), tint = ChaiColors.inkSoft)
     }
 }
 

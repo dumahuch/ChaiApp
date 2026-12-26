@@ -1,5 +1,6 @@
 package app.chaiapp.core.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,11 +13,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -34,9 +37,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
@@ -53,7 +59,7 @@ import app.chaiapp.core.theme.ChaiSpace
 import app.chaiapp.core.theme.ChaiType
 
 /** Какую клавиатуру открыть. */
-enum class Keys { Text, Whole, Decimal, Seconds }
+enum class Keys { Text, Link, Whole, Decimal, Seconds }
 
 /**
  * Ввод текста. Набранное живёт в самом поле, поэтому курсор не скачет, а наружу уходит через [onChange].
@@ -113,10 +119,12 @@ fun ChaiField(
     focus: FocusRequester? = null,
     onLeave: () -> Unit = {},
     onDone: (() -> Unit)? = null,
+    /** Поле заполнил ИИ: у подписи листик. */
+    ai: Boolean = false,
 ) {
     var focused by remember { mutableStateOf(false) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(ChaiSpace.s1)) {
-        FieldLabel(label)
+        FieldLabel(label, ai)
         ChaiInput(
             value, onChange,
             lines = lines,
@@ -124,6 +132,7 @@ fun ChaiField(
                 capitalization = if (keys == Keys.Text) KeyboardCapitalization.Sentences else KeyboardCapitalization.None,
                 keyboardType = when (keys) {
                     Keys.Text -> KeyboardType.Text
+                    Keys.Link -> KeyboardType.Uri
                     Keys.Whole -> KeyboardType.Number
                     Keys.Decimal -> KeyboardType.Decimal
                     // У цифровой клавиатуры многих телефонов нет запятой, у телефонной она есть
@@ -165,9 +174,10 @@ fun ChaiSelect(
     modifier: Modifier = Modifier,
     hint: String? = null,
     leading: (@Composable () -> Unit)? = null,
+    ai: Boolean = false,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(ChaiSpace.s1)) {
-        FieldLabel(label)
+        FieldLabel(label, ai)
         FieldBox(
             focused = false,
             error = false,
@@ -234,8 +244,47 @@ fun FieldPair(first: @Composable (Modifier) -> Unit, second: @Composable (Modifi
     }
 }
 
+/** [ai]: листик у того, что заполнил ИИ. */
 @Composable
-fun FieldLabel(text: String) = Text(text, style = ChaiType.label, color = ChaiColors.ink)
+fun FieldLabel(text: String, ai: Boolean = false) {
+    Row(horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s1), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = ChaiType.label, color = ChaiColors.ink, modifier = Modifier.weight(1f, fill = false))
+        if (ai) Image(ImageBitmap.imageResource(R.drawable.leaf_2), stringResource(R.string.ai_filled), Modifier.size(20.dp))
+    }
+}
+
+/**
+ * Поле ключа: закрыто точками, глаз справа показывает. Набранное живёт только в [state]
+ * и не попадает в сохранённое состояние экрана.
+ */
+@Composable
+fun SecretField(label: String, state: TextFieldState, placeholder: String, showLabel: String, hideLabel: String, hint: String? = null, error: String? = null) {
+    var focused by remember { mutableStateOf(false) }
+    var shown by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(ChaiSpace.s1)) {
+        FieldLabel(label)
+        FieldBox(focused, error != null) {
+            Box(Modifier.weight(1f)) {
+                if (state.text.isEmpty()) Text(placeholder, style = ChaiType.body, color = ChaiColors.inkSoft)
+                BasicSecureTextField(
+                    state = state,
+                    modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused }.semantics {
+                        contentDescription = label
+                        if (error != null) error(error)
+                    },
+                    textStyle = ChaiType.body.copy(color = ChaiColors.ink),
+                    cursorBrush = SolidColor(ChaiColors.accentInk),
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                    textObfuscationMode = if (shown) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
+                )
+            }
+            Box(
+                Modifier.size(ChaiSize.icon).clickable(role = Role.Button) { shown = !shown }.semantics { contentDescription = if (shown) hideLabel else showLabel },
+            ) { Icon(painterResource(if (shown) R.drawable.ic_eye_off else R.drawable.ic_eye), null, tint = ChaiColors.inkSoft) }
+        }
+        FieldHint(hint, error)
+    }
+}
 
 @Composable
 private fun FieldHint(hint: String?, error: String?) {

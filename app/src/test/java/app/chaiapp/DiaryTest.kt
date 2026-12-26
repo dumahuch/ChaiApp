@@ -74,13 +74,18 @@ class DiaryTest {
         assertEquals(listOf(1L, 2L, 3L), sortLog(list, tasty = true).map { it.id })
     }
 
-    /** База первой версии с записью открывается нынешним приложением, и запись на месте. */
+    /** База каждой прежней версии с чаем и записью открывается нынешним приложением, и всё на месте. */
     @Test
-    fun oldDiarySurvivesTheUpdate() = runBlocking {
+    fun oldDiarySurvivesTheUpdate() {
+        update(from = 1)
+        update(from = 2)
+    }
+
+    private fun update(from: Int) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         // Своё имя файла: приложение при запуске уже открывает настоящую базу
-        val file = context.getDatabasePath("old.db").apply { parentFile!!.mkdirs() }
-        val schema = JSONObject(File("schemas/app.chaiapp.core.data.ChaiDatabase/1.json").readText()).getJSONObject("database")
+        val file = context.getDatabasePath("old$from.db").apply { parentFile!!.mkdirs() }
+        val schema = JSONObject(File("schemas/app.chaiapp.core.data.ChaiDatabase/$from.json").readText()).getJSONObject("database")
         SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
             val tables = schema.getJSONArray("entities")
             for (i in 0 until tables.length()) {
@@ -96,13 +101,23 @@ class DiaryTest {
                 "INSERT INTO brew (id, teaId, at, vessel, volume, grams, seconds, rating, note, auto) " +
                     "VALUES (7, 1, 1000, 'Gaiwan', 100, 6.5, '10,15', 4, 'Какао', 0)",
             )
-            old.version = 1
+            old.execSQL(
+                "INSERT INTO tea (id, name, type, status, createdAt, ratingCount, ratingSum, tempMin, tempMax, rinses, rinseSec, restSec, gongfu, gongfuNotes, " +
+                    "western, taste, region, processing, bestVessel, note, vessel, gaiwanVolume, yixingVolume, westernVolume) VALUES " +
+                    "(1, 'Лао Ча Тоу', 'Shu', 'Shelf', 5, 0, 0, 95, 100, 1, 5, 30, '10,15', '', '120', '', '', '', '', '', 'Gaiwan', 100, 120, 400)",
+            )
+            old.version = from
         }
-        val db = Room.databaseBuilder(context, ChaiDatabase::class.java, "old.db").setDriver(AndroidSQLiteDriver()).build()
+        val db = Room.databaseBuilder(context, ChaiDatabase::class.java, "old$from.db").setDriver(AndroidSQLiteDriver()).build()
         try {
             val brew = db.dao().brew(7)!!
             assertEquals(6.5, brew.grams, 0.0)
             assertEquals("Какао", brew.note)
+            val tea = db.dao().tea(1)!!.tea
+            assertEquals("Лао Ча Тоу", tea.name)
+            assertEquals(listOf(10, 15), tea.gongfu)
+            assertNull("откуда числа, тогда не записывали", tea.numbersFrom)
+            assertEquals(emptyList<String>(), tea.sources)
             assertNull("сколько ушло из остатка, тогда не считали", brew.taken)
         } finally {
             db.close()

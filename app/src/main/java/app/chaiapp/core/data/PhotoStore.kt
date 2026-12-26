@@ -6,6 +6,7 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import androidx.core.content.FileProvider
 import java.io.File
+import java.nio.ByteBuffer
 import java.util.UUID
 import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
@@ -22,11 +23,12 @@ class PhotoStore(private val context: Context) {
     fun file(name: String) = File(folder, name)
 
     /** Null: файл не картинка или его не прочитать. */
-    suspend fun import(uri: Uri): String? = withContext(Dispatchers.IO) {
+    suspend fun import(uri: Uri): String? = save(ImageDecoder.createSource(context.contentResolver, uri))
+
+    private suspend fun save(source: ImageDecoder.Source): String? = withContext(Dispatchers.IO) {
         val name = "${UUID.randomUUID()}.jpg"
         val target = file(name)
         runCatching {
-            val source = ImageDecoder.createSource(context.contentResolver, uri)
             val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 val longest = max(info.size.width, info.size.height)
@@ -42,6 +44,12 @@ class PhotoStore(private val context: Context) {
             name
         }.onFailure { target.delete() }.getOrNull()
     }
+
+    /** Картинка от ИИ. Пережимается так же, как снимок: заодно проверено, что это картинка. */
+    suspend fun store(bytes: ByteArray): String? = save(ImageDecoder.createSource(ByteBuffer.wrap(bytes)))
+
+    /** Снимок целиком, для запроса к ИИ. Null: файла уже нет. */
+    suspend fun read(name: String?): ByteArray? = withContext(Dispatchers.IO) { name?.let { runCatching { file(it).readBytes() }.getOrNull() } }
 
     /** Место, куда камера положит снимок. Старый снимок камеры больше не нужен. */
     fun cameraTarget(): Uri {

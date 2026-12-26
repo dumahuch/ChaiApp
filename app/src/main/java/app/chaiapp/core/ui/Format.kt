@@ -8,6 +8,7 @@ import androidx.compose.ui.res.stringResource
 import app.chaiapp.R
 import app.chaiapp.core.data.Tea
 import app.chaiapp.core.tea.TeaGroup
+import app.chaiapp.core.tea.NumbersFrom
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.tea.Vessel
 import app.chaiapp.core.tea.WaterStage
@@ -32,6 +33,18 @@ fun Resources.appLocale(): Locale = configuration.locales[0]
 
 @Composable
 fun numberText(value: Double, digits: Int = 2): String = numberText(value, androidx.compose.ui.platform.LocalResources.current.appLocale(), digits)
+
+/** Доллары и центы без знака валюты. Округляется вниз: остаток не должен казаться больше, чем он есть. */
+@Composable
+fun moneyText(micro: Long): String = moneyText(micro, androidx.compose.ui.platform.LocalResources.current.appLocale())
+
+fun moneyText(micro: Long, locale: Locale): String =
+    NumberFormat.getNumberInstance(if (DecimalFormatSymbols.getInstance(locale).zeroDigit == '0') locale else Locale.ENGLISH).apply {
+        minimumFractionDigits = 2
+        maximumFractionDigits = 2
+        isGroupingUsed = false
+        roundingMode = RoundingMode.DOWN
+    }.format(micro / 1_000_000.0)
 
 @Composable
 fun gramsText(value: Double): String = stringResource(R.string.grams, numberText(value))
@@ -128,6 +141,15 @@ val TeaGroup.label: Int
         TeaGroup.Puer -> R.string.group_puer
         TeaGroup.Herbal -> R.string.group_herbal
         TeaGroup.Other -> R.string.group_other
+    }
+
+@get:StringRes
+val NumbersFrom.label: Int
+    get() = when (this) {
+        NumbersFrom.Package -> R.string.numbers_package
+        NumbersFrom.Page -> R.string.numbers_page
+        NumbersFrom.Knowledge -> R.string.numbers_knowledge
+        NumbersFrom.Type -> R.string.numbers_type
     }
 
 /** Точка группы: у пуэра и улуна берём первый их вид. */

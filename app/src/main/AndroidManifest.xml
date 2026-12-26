@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Сеть нужна только ИИ-помощнику: без него приложение никуда не ходит -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -140,5 +142,10 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Tea brewing countdown started by the user; plays a sound at the end with the screen off." />
         </service>
+
+        <service
+            android:name=".feature.ai.AiKeepService"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
     </application>
 </manifest>

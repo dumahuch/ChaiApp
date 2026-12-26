@@ -1,11 +1,12 @@
 # Данные и расчёты
 
 - `core/data/Entities.kt`: таблицы `tea`, `pack`, `tweak`, `brew`, `draft`, `setting`; `TeaFull` это чай с пачками и поправками
-- `core/data/ChaiDatabase.kt`: база `chai.db` (версия 2, переносится сама через `autoMigrations`) и запросы
+- `core/data/ChaiDatabase.kt`: база `chai.db` (версия 3, переносится сама через `autoMigrations`) и запросы
 - `core/data/TeaRepository.kt`: единственный вход к данным; каждое изменение одной операцией базы
 - `core/data/PhotoStore.kt`: свои фото в `files/photos`, пережаты до 1600, без места съёмки
 - `core/tea/TeaType.kt`: типы чая, их обычные схемы, посуда, имена кипятка
 - `core/tea/Recipe.kt`: граммы, секунды, поправки, остаток, списание из пачек
+- `Tea.numbersFrom`, `numbersEdited`, `sources`: откуда числа рецепта, правили ли их, страницы ИИ
 - `core/tea/Numbers.kt`: чтение чисел из полей
 
 Подводные камни:

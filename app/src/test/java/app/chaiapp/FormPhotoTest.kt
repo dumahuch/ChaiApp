@@ -11,7 +11,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.chaiapp.core.data.ChaiDatabase
 import app.chaiapp.core.data.PhotoStore
 import app.chaiapp.core.data.TeaRepository
-import app.chaiapp.core.data.draftPhoto
+import app.chaiapp.core.data.draftPhotos
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.tea.parseNumber
 import app.chaiapp.core.ui.numberText
@@ -42,7 +42,7 @@ class FormPhotoTest {
     @After
     fun close() = db.close()
 
-    private fun loadingForm() = FormViewModel(app, repository, SavedStateHandle()).also { model ->
+    private fun loadingForm() = FormViewModel(app, repository, (app as ChaiApplication).ai, SavedStateHandle()).also { model ->
         val shot = File(app.cacheDir, "shot.jpg")
         shot.outputStream().use { Bitmap.createBitmap(2000, 1500, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 90, it) }
         model.setValue(Field.Name, "Лао Ча Тоу")
@@ -73,7 +73,7 @@ class FormPhotoTest {
         val model = loadingForm()
         model.keepDraft()
         waitFor(model)
-        assertNotNull(draftPhoto(runBlocking { repository.drafts.first().single().form }))
+        assertEquals(1, draftPhotos(runBlocking { repository.drafts.first().single().form }).size)
     }
 
     @Test

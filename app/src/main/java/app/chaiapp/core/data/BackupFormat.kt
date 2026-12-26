@@ -1,5 +1,6 @@
 package app.chaiapp.core.data
 
+import app.chaiapp.core.tea.NumbersFrom
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.tea.Vessel
 import org.json.JSONArray
@@ -30,12 +31,13 @@ private fun need(ok: Boolean, why: () -> String) {
     if (!ok) throw BadBackup(why())
 }
 
-/** Снимок из формы черновика, если он там есть. */
-fun draftPhoto(form: String): String? = runCatching { JSONObject(form).optString("photo") }.getOrNull()?.ifEmpty { null }
+/** Снимки из черновика: картинка чая и то, что снято для ИИ. */
+fun draftPhotos(form: String): List<String> =
+    runCatching { JSONObject(form) }.getOrNull()?.let { json -> listOf("photo", "pack", "leaf").map { json.optString(it) }.filter { it.isNotEmpty() } }.orEmpty()
 
 /** Все снимки, на которые ссылается копия. */
 val Snapshot.photoNames: Set<String>
-    get() = (teas.mapNotNull { it.photo } + drafts.mapNotNull { draftPhoto(it.form) }).toSet()
+    get() = (teas.mapNotNull { it.photo } + drafts.flatMap { draftPhotos(it.form) }).toSet()
 
 fun Snapshot.toJson(createdAt: Long): String = JSONObject().apply {
     put("app", APP)
@@ -70,6 +72,9 @@ fun Snapshot.toJson(createdAt: Long): String = JSONObject().apply {
         put("gaiwanVolume", tea.gaiwanVolume)
         put("yixingVolume", tea.yixingVolume)
         put("westernVolume", tea.westernVolume)
+        tea.numbersFrom?.let { put("numbersFrom", it.name) }
+        put("numbersEdited", tea.numbersEdited)
+        put("sources", JSONArray(tea.sources))
     })
     put("packs", array(packs) { pack ->
         put("id", pack.id)
@@ -162,6 +167,10 @@ private fun read(root: JSONObject) = Snapshot(
             gaiwanVolume = o.getInt("gaiwanVolume"),
             yixingVolume = o.getInt("yixingVolume"),
             westernVolume = o.getInt("westernVolume"),
+            // В копиях из 0.1 этого нет
+            numbersFrom = NumbersFrom.entries.firstOrNull { it.name == o.optString("numbersFrom") },
+            numbersEdited = o.optBoolean("numbersEdited"),
+            sources = if (o.has("sources")) o.texts("sources").filter { it.startsWith("https://") } else emptyList(),
         )
     },
     packs = root.objects("packs") { o ->

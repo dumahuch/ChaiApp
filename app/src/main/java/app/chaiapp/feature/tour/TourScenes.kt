@@ -13,10 +13,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
+import app.chaiapp.core.data.AiPay
+import app.chaiapp.core.data.AiPrefs
 import app.chaiapp.core.data.Prefs
 import app.chaiapp.core.data.TeaFull
 import app.chaiapp.core.data.SortOrder
 import app.chaiapp.feature.diary.dayOf
+import app.chaiapp.core.tea.NumbersFrom
 import app.chaiapp.core.tea.volume
 import app.chaiapp.core.theme.ChaiColors
 import app.chaiapp.core.theme.ChaiShape
@@ -29,6 +32,12 @@ import app.chaiapp.core.ui.tourAnchor
 import app.chaiapp.core.ui.appLocale
 import app.chaiapp.core.ui.label
 import app.chaiapp.core.ui.numberText
+import app.chaiapp.feature.ai.AiActions
+import app.chaiapp.feature.ai.AiHelperScreen
+import app.chaiapp.feature.ai.AiUi
+import app.chaiapp.feature.ai.KeyState
+import app.chaiapp.feature.ask.AskActions
+import app.chaiapp.feature.ask.AskScreen
 import app.chaiapp.feature.brew.BrewClock
 import app.chaiapp.feature.brew.BrewSession
 import app.chaiapp.feature.brew.Phase
@@ -41,6 +50,7 @@ import app.chaiapp.feature.card.VesselSheet
 import app.chaiapp.feature.diary.BrewActions
 import app.chaiapp.feature.diary.BrewSheet
 import app.chaiapp.feature.diary.HistoryScreen
+import app.chaiapp.feature.form.AskData
 import app.chaiapp.feature.form.Field
 import app.chaiapp.feature.form.FormActions
 import app.chaiapp.feature.form.FormScreen
@@ -81,6 +91,16 @@ fun TourSceneScreen(scene: TourScene, demo: TourDemo) {
             }
             FormScreen(form, demo.tea.packs.first().currency, photo, false, null, {}, FormActions())
         }
+        TourScene.Ask -> AskScreen(FormState(ask = AskData(waiting = true)), demoAi, photo, false, AskActions())
+        TourScene.Check -> {
+            val form = remember(demo) {
+                FormState().with(Field.Name, demo.teas[2].tea.name).withType(demo.teas[2].tea.type) { numberText(it, resources.appLocale()) }.let {
+                    it.copy(ai = it.values.keys, aiType = true, fromScheme = false, numbersFrom = NumbersFrom.Knowledge)
+                }
+            }
+            FormScreen(form, demo.tea.packs.first().currency, photo, false, null, {}, FormActions())
+        }
+        TourScene.Helper -> AiHelperScreen(demoAi, AiActions())
         TourScene.Card, TourScene.CardTuned -> Card(if (scene == TourScene.CardTuned) demo.tuned else demo.tea, demo)
         TourScene.CardVessel -> {
             Card(demo.tea, demo)
@@ -100,7 +120,7 @@ fun TourSceneScreen(scene: TourScene, demo: TourDemo) {
             Sheet { BrewSheet(demo.brews.first(), now, false, BrewActions()) }
         }
         TourScene.History -> HistoryScreen(demo.brews, YearMonth.from(dayOf(now)), null, now, photo, {}, {}, {}, {})
-        TourScene.Settings -> SettingsScreen(Prefs(pets = LocalPets.current), null, SettingsActions())
+        TourScene.Settings -> SettingsScreen(Prefs(pets = LocalPets.current), null, SettingsActions(), ai = demoAi)
     }
 }
 
@@ -145,5 +165,8 @@ private fun Sheet(content: @Composable () -> Unit) {
         }
     }
 }
+
+/** Подключённый ИИ с деньгами на счёте: так экраны выглядят целиком. */
+private val demoAi = AiUi(KeyState(loading = false, tail = "4f2a"), AiPrefs(pay = AiPay.Before, balance = 4_100_000), "", 70_000)
 
 private const val DEMO_TOAD = 47

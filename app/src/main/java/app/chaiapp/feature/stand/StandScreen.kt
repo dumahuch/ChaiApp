@@ -30,7 +30,7 @@ import app.chaiapp.core.ui.paper
 
 /** Экран для проверок. Виден только в пробной сборке. */
 @Composable
-fun StandScreen(onFill: () -> Unit, onMany: () -> Unit, onClear: () -> Unit, onProbes: () -> Unit) {
+fun StandScreen(onFill: () -> Unit, onMany: () -> Unit, onClear: () -> Unit, onProbes: () -> Unit, control: String? = null, onControl: () -> Unit = {}) {
     Box(Modifier.fillMaxSize().paper()) {
         Column(
             Modifier
@@ -48,6 +48,7 @@ fun StandScreen(onFill: () -> Unit, onMany: () -> Unit, onClear: () -> Unit, onP
                 ChaiRow(stringResource(R.string.stand_fill), first = true, onClick = onFill)
                 ChaiRow(stringResource(R.string.stand_many), onClick = onMany)
                 ChaiRow(stringResource(R.string.open_probes), onClick = onProbes)
+                ChaiRow(stringResource(R.string.stand_control), caption = control ?: stringResource(R.string.stand_control_note), onClick = onControl)
                 ChaiRow(stringResource(R.string.stand_clear), danger = true, onClick = onClear)
             }
         }

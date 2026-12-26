@@ -183,6 +183,18 @@ fun ChaiTag(text: String) {
     )
 }
 
+/** Содержимое шторки «что случилось»: питомец, заголовок, одна мысль, действие и запасной выход. */
+@Composable
+fun StateSheet(picture: @Composable () -> Unit, title: String, text: String, main: String, onMain: () -> Unit, spare: String, onSpare: () -> Unit) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(ChaiSpace.s2)) {
+        picture()
+        Text(title, style = ChaiType.title, color = ChaiColors.ink, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
+        Text(text, style = ChaiType.body, color = ChaiColors.inkSoft, textAlign = TextAlign.Center)
+        ChaiButton(main, onMain, Modifier.fillMaxWidth().padding(top = ChaiSpace.s2))
+        ChaiButton(spare, onSpare, kind = ChaiButtonKind.Text)
+    }
+}
+
 /** Пустой экран: кот, заголовок и что делать. */
 @Composable
 fun EmptyState(

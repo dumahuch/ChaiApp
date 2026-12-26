@@ -55,7 +55,8 @@ sealed interface ShelfFilter {
     }
 }
 
-data class DraftItem(val id: Long, val name: String, val type: TeaType?, val photo: String?)
+/** [asking]: карточки ещё нет, есть только снимки для ИИ. */
+data class DraftItem(val id: Long, val name: String, val type: TeaType?, val photo: String?, val asking: Boolean = false)
 
 data class ShelfUi(
     /** Данные ещё читаются: пустую полку показывать рано. */
@@ -119,7 +120,7 @@ fun buildShelf(
         archived = archive.size,
         total = all.size,
         drafts = drafts.mapNotNull { draft ->
-            FormState.fromJson(draft.form)?.let { DraftItem(draft.id, it[app.chaiapp.feature.form.Field.Name].trim(), it.type, it.photo) }
+            FormState.fromJson(draft.form)?.let { DraftItem(draft.id, it[app.chaiapp.feature.form.Field.Name].trim(), it.type, it.photo ?: it.ask.pack ?: it.ask.leaf, it.ask.waiting) }
         },
         sort = sort,
         recent = shelf.sortedWith(recent).take(4),

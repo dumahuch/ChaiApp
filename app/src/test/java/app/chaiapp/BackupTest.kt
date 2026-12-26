@@ -27,6 +27,7 @@ import app.chaiapp.core.data.TimerSound
 import app.chaiapp.core.data.Tweak
 import app.chaiapp.core.data.snapshotOf
 import app.chaiapp.core.data.toJson
+import app.chaiapp.core.tea.NumbersFrom
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.tea.Vessel
 import java.io.File
@@ -69,6 +70,7 @@ class BackupTest {
         gongfuRatio = 6.5, westernRatio = 1.5, taste = listOf("орех", "сухофрукты"), region = "Юньнань",
         processing = "выдержка", bestVessel = "исин", note = "две\nстроки", photo = "one.jpg", vessel = Vessel.Yixing,
         gaiwanVolume = 110, yixingVolume = 120, westernVolume = 300,
+        numbersFrom = NumbersFrom.Page, numbersEdited = true, sources = listOf("https://shop.example/tea"),
     )
     private val gone = tea.copy(id = 7, name = "Удалённый", status = TeaStatus.Gone, photo = null, lastBrewAt = null, gongfuRatio = null, westernRatio = null)
     private val original = Snapshot(
@@ -79,7 +81,7 @@ class BackupTest {
             Brew(4, 3, 100, Vessel.Yixing, 120, 6.5, listOf(5, 10), 5, "хорошо", true, 6.5),
             Brew(9, 7, 200, Vessel.Gaiwan, 100, 5.0, emptyList(), 0, "", false, null),
         ),
-        drafts = listOf(Draft(8, 300, """{"version":1,"photo":"two.jpg","values":{}}""")),
+        drafts = listOf(Draft(8, 300, """{"version":1,"photo":"two.jpg","pack":"three.jpg","values":{}}""")),
         settings = listOf(Setting("currency", "₽"), Setting("pets", "0"), Setting("timer_sound", "Bowl"), Setting("timer_silent", "0"), Setting("toad", "17")),
     )
 
@@ -88,6 +90,7 @@ class BackupTest {
         runBlocking { repository.restore(original) }
         picture("one.jpg", 800, 600)
         picture("two.jpg", 40, 30)
+        picture("three.jpg", 40, 30)
         file.delete()
     }
 
@@ -141,7 +144,7 @@ class BackupTest {
         val bytes = export()
         assertEquals(file.length(), bytes)
         assertEquals(now, repository.prefsNow().copiedAt)
-        ZipFile(file).use { zip -> assertEquals(listOf("backup.json", "photos/one.jpg", "photos/two.jpg"), zip.entries().toList().map { it.name }.sorted()) }
+        ZipFile(file).use { zip -> assertEquals(listOf("backup.json", "photos/one.jpg", "photos/three.jpg", "photos/two.jpg"), zip.entries().toList().map { it.name }.sorted()) }
 
         wipe()
         val incoming = read()

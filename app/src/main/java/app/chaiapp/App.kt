@@ -3,14 +3,12 @@ package app.chaiapp
 import android.Manifest
 import android.app.Activity
 import android.app.NotificationManager
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.Resources
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -39,7 +37,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -58,6 +55,7 @@ import app.chaiapp.core.data.BrewFull
 import app.chaiapp.core.data.TeaFull
 import app.chaiapp.core.data.TeaRepository
 import app.chaiapp.core.data.TeaStatus
+import app.chaiapp.core.secure.KeyVault
 import app.chaiapp.core.tea.brewsLeft
 import app.chaiapp.core.tea.isLow
 import app.chaiapp.core.tea.left
@@ -70,6 +68,12 @@ import app.chaiapp.core.ui.appLocale
 import app.chaiapp.core.ui.isLowWindow
 import app.chaiapp.core.ui.numberText
 import app.chaiapp.core.ui.secondsText
+import app.chaiapp.feature.ai.AiGate
+import app.chaiapp.feature.ai.AskState
+import app.chaiapp.feature.ask.AddSheet
+import app.chaiapp.feature.ask.ErrorFix
+import app.chaiapp.feature.ask.ErrorScreen
+import app.chaiapp.feature.ask.WaitScreen
 import app.chaiapp.feature.brew.BrewNote
 import app.chaiapp.feature.brew.BrewOpening
 import app.chaiapp.feature.brew.BrewSession
@@ -89,7 +93,9 @@ import app.chaiapp.feature.diary.HistoryScreen
 import app.chaiapp.feature.diary.LogScreen
 import app.chaiapp.feature.diary.dateText
 import app.chaiapp.feature.diary.dayOf
+import app.chaiapp.feature.form.Field
 import app.chaiapp.feature.form.FormActions
+import app.chaiapp.feature.form.FormAi
 import app.chaiapp.feature.form.FormResult
 import app.chaiapp.feature.form.FormScreen
 import app.chaiapp.feature.form.FormViewModel
@@ -109,6 +115,7 @@ import app.chaiapp.feature.settings.BackupScreen
 import app.chaiapp.feature.settings.BackupViewModel
 import app.chaiapp.feature.settings.SettingsActions
 import app.chaiapp.feature.settings.SettingsScreen
+import app.chaiapp.feature.stand.ControlRun
 import app.chaiapp.feature.stand.Samples
 import app.chaiapp.feature.stand.StandScreen
 import app.chaiapp.feature.tour.TourChapter
@@ -118,6 +125,7 @@ import app.chaiapp.feature.tour.TourScreen
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -140,11 +148,11 @@ private const val TOUR = "tour?chapter={chapter}&first={first}"
 private const val BACKUP_TYPE = "application/zip"
 
 /** Второе касание, пока экран уже меняется, ничего не открывает. */
-private fun NavHostController.open(route: String) {
+internal fun NavHostController.open(route: String) {
     if (currentBackStackEntry?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) != false) navigate(route)
 }
 
-private fun NavHostController.close() {
+internal fun NavHostController.close() {
     if (previousBackStackEntry != null) popBackStack()
 }
 
@@ -207,6 +215,12 @@ fun ChaiApp(openTimer: Boolean, onTimerOpened: () -> Unit) {
                     FORM,
                     arguments = listOf(navArgument("tea") { nullable = true }, navArgument("draft") { nullable = true }),
                 ) { FormRoute(nav) }
+                composable(AI, arguments = listOf(navArgument("topup") { nullable = true })) { AiRoute(nav, topUp = it.arguments?.getString("topup") != null) }
+                composable(
+                    CONNECT,
+                    arguments = listOf(navArgument("only") { nullable = true }, navArgument("after") { nullable = true }),
+                ) { ConnectRoute(nav, toPhoto = it.arguments?.getString("after") == "photo") }
+                composable(ASK, arguments = listOf(navArgument("draft") { nullable = true })) { AskRoute(nav) }
                 if (BuildConfig.DEBUG) {
                     composable(STAND) { StandRoute(nav) }
                     composable(PROBE) { ProbeScreen(onBack = { nav.close() }) }
@@ -431,9 +445,11 @@ private fun SettingsRoute(nav: NavHostController) {
                 icons.set(it)
                 icon = it
             },
+            onAi = { nav.open("ai") },
             onStand = if (BuildConfig.DEBUG) ({ nav.open(STAND) }) else null,
         ),
         icon,
+        rememberAi(),
     )
 }
 
@@ -536,12 +552,15 @@ private fun HomeRoute(nav: NavHostController, entry: SavedStateHandle, model: Ho
     val snack = LocalSnack.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
+    val app = LocalContext.current.applicationContext as ChaiApplication
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var gate by rememberSaveable { mutableStateOf<AiGate?>(null) }
     HomeScreen(
         ui, model.typed, model.repository.photos::file, now,
         ShelfActions(
-            onAdd = { nav.open("form") },
+            onAdd = { adding = true },
             onTea = { nav.open("card/$it") },
-            onDraft = { nav.open("form?draft=$it") },
+            onDraft = { id -> nav.open(if (ui.drafts.any { it.id == id && it.asking }) "ask?draft=$id" else "form?draft=$id") },
             onFilter = model::setFilter,
             onQuery = model::setQuery,
             onSort = model::setSort,
@@ -559,10 +578,26 @@ private fun HomeRoute(nav: NavHostController, entry: SavedStateHandle, model: Ho
         toad = toad,
     )
     RecordSheet(brews?.firstOrNull { it.brew.id == open }, now, fromTea = false, nav) { open = null }
+    if (adding) {
+        ChaiSheet({ adding = false }) {
+            AddSheet(
+                onPhoto = {
+                    adding = false
+                    scope.launch { app.ai.gate().let { if (it == AiGate.Open) nav.open("ask") else gate = it } }
+                },
+                onManual = {
+                    adding = false
+                    nav.open("form")
+                },
+            )
+        }
+    }
+    GateHost(gate, nav, { gate = null }, onManual = { nav.open("form") }, toPhoto = true)
 }
 
 @Composable
 private fun CardRoute(nav: NavHostController, addPack: Boolean, model: CardViewModel = viewModel(factory = CardViewModel.Factory)) {
+    val context = LocalContext.current
     val ui by model.ui.collectAsStateWithLifecycle()
     val snack = LocalSnack.current
     val resources = LocalResources.current
@@ -619,6 +654,7 @@ private fun CardRoute(nav: NavHostController, addPack: Boolean, model: CardViewM
             },
             onBrewEntry = { open = it },
             onLog = { nav.open("log/${full.tea.id}") },
+            onSource = { if (!context.openPage(it)) snack.show(resources.getString(R.string.link_failed)) },
         ),
         clock = session?.takeIf { it.started && it.teaId == full.tea.id }?.let { { sessionText(it, brewing.clock::elapsed) } },
         addPack = addPack,
@@ -773,12 +809,13 @@ private fun FormRoute(nav: NavHostController, model: FormViewModel = viewModel(f
     val resources = LocalResources.current
     val currency by model.currency.collectAsStateWithLifecycle()
     var leaving by rememberSaveable { mutableStateOf(false) }
-    var target by rememberSaveable { mutableStateOf<String?>(null) }
-
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
-        target?.takeIf { taken }?.let { model.importPhoto(it.toUriSafe()) }
-    }
-    val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(model::importPhoto) }
+    val context = LocalContext.current
+    val ai = rememberAi()
+    val asked by model.ask.collectAsStateWithLifecycle()
+    val drawing by model.drawing.collectAsStateWithLifecycle()
+    // Один и тот же выбор снимка: поставить его как есть или нарисовать из него картинку
+    var toDraw by rememberSaveable { mutableStateOf(false) }
+    val pictures = rememberPictures { if (toDraw) model.redraw(it) else model.importPhoto(it) }
 
     LaunchedEffect(model.result) {
         when (val result = model.result) {
@@ -803,7 +840,43 @@ private fun FormRoute(nav: NavHostController, model: FormViewModel = viewModel(f
     val form = model.form ?: return
     val leave = { if (form.touched) leaving = true else nav.close() }
     BackHandler(form.touched) { leaving = true }
-    val noCamera = stringResource(R.string.camera_missing)
+    LaunchedEffect(model.drawFailed) {
+        if (model.drawFailed) snack.show(resources.getString(R.string.draw_failed))
+        model.drawFailed = false
+    }
+    LaunchedEffect(model.refilled) {
+        val count = model.refilled ?: return@LaunchedEffect
+        snack.show(if (count == 0) resources.getString(R.string.refill_none) else resources.getQuantityString(R.plurals.refill_done, count, count))
+        model.refilled = null
+    }
+    val waiting = asked
+    if (form.isEdit && waiting is AskState.Waiting) {
+        val cancel = {
+            model.cancelRefill()
+            snack.show(resources.getString(R.string.ask_cancelled))
+        }
+        BackHandler { cancel() }
+        WaitScreen(form[Field.Name], pack = false, link = form.sources.isNotEmpty(), cancel)
+        return
+    }
+    if (form.isEdit && waiting is AskState.Failed) {
+        BackHandler { model.dismissError() }
+        ErrorScreen(
+            form[Field.Name], waiting.error,
+            onFix = {
+                when (it) {
+                    ErrorFix.Retry -> model.refill()
+                    ErrorFix.Reshoot -> model.dismissError()
+                    ErrorFix.NewKey -> {
+                        model.dismissError()
+                        nav.open("connect?only=1")
+                    }
+                }
+            },
+            spare = R.string.add_manual, onSpare = model::dismissError,
+        )
+        return
+    }
     FormScreen(
         form, currency, model::photo, model.importing, model.jumpTo, { model.jumpTo = null },
         FormActions(
@@ -812,28 +885,36 @@ private fun FormRoute(nav: NavHostController, model: FormViewModel = viewModel(f
             onType = model::setType,
             onRinses = model::stepRinses,
             onCamera = {
-                val uri = model.cameraTarget()
-                target = uri.toString()
-                try {
-                    camera.launch(uri)
-                } catch (_: ActivityNotFoundException) {
-                    snack.show(noCamera)
-                }
+                toDraw = false
+                pictures.camera(model.cameraTarget())
             },
-            onGallery = { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            onGallery = {
+                toDraw = false
+                pictures.gallery()
+            },
+            onDrawCamera = {
+                toDraw = true
+                pictures.camera(model.cameraTarget())
+            },
+            onDrawGallery = {
+                toDraw = true
+                pictures.gallery()
+            },
+            onRefill = model::refill,
+            onSource = { if (!context.openPage(it)) snack.show(resources.getString(R.string.link_failed)) },
             onRemovePhoto = model::removePhoto,
             onSave = model::save,
             onCancel = leave,
         ),
+        FormAi(connected = ai != null && ai.connected && ai.prefs.on, draws = ai?.prefs?.draw == true, drawing = drawing),
     )
+    GateHost(model.gate, nav, { model.gate = null }, onManual = {}, toPhoto = false, manual = R.string.not_now)
     if (leaving) {
         ChaiSheet({ leaving = false }) {
-            LeaveSheet(form.isEdit, onStay = { leaving = false }, onKeep = model::keepDraft, onDrop = model::discard)
+            LeaveSheet(form.isEdit, form.fromAi, onStay = { leaving = false }, onKeep = model::keepDraft, onDrop = model::discard)
         }
     }
 }
-
-private fun String.toUriSafe() = toUri()
 
 @Composable
 private fun StandRoute(nav: NavHostController) {
@@ -846,12 +927,41 @@ private fun StandRoute(nav: NavHostController) {
         nav.close()
         snack.show(done)
     }
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    // Прогон живёт в приложении, а не на экране: за каждый запрос уже заплачено
+    val control by ControlState.text.collectAsStateWithLifecycle()
     StandScreen(
+        control = control?.let { (step, all) -> resources.getString(R.string.stand_control_step, step, all) },
+        onControl = {
+            app.background.launch {
+                if (control != null) return@launch
+                val key = withContext(Dispatchers.IO) { KeyVault(app).load(app.ai.service.id) }
+                if (key == null || app.ai.gate() != AiGate.Open) {
+                    withContext(Dispatchers.Main) { snack.show(resources.getString(R.string.nokey_title)) }
+                    return@launch
+                }
+                try {
+                    val report = ControlRun(app.ai, key, app.repository).run { step, all -> ControlState.text.value = step to all }
+                    withContext(Dispatchers.Main) {
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report)
+                        runCatching { context.startActivity(Intent.createChooser(send, null)) }
+                    }
+                } finally {
+                    ControlState.text.value = null
+                }
+            }
+        },
         onFill = { System.currentTimeMillis().let { replace(Samples.teas(it), Samples.brews(it), Samples.TOAD) } },
         onMany = { replace(Samples.many(System.currentTimeMillis())) },
         onClear = { replace(emptyList()) },
         onProbes = { nav.open(PROBE) },
     )
+}
+
+/** Ход контрольного набора: какой запрос из скольких. */
+private object ControlState {
+    val text = MutableStateFlow<Pair<Int, Int>?>(null)
 }
 
 private const val MOVE_MS = 250

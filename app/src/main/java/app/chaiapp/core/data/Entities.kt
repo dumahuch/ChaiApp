@@ -1,5 +1,6 @@
 package app.chaiapp.core.data
 
+import androidx.room3.ColumnInfo
 import androidx.room3.Embedded
 import androidx.room3.Entity
 import androidx.room3.ForeignKey
@@ -7,6 +8,7 @@ import androidx.room3.Index
 import androidx.room3.PrimaryKey
 import androidx.room3.Relation
 import androidx.room3.ColumnTypeConverter
+import app.chaiapp.core.tea.NumbersFrom
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.tea.Vessel
 
@@ -46,6 +48,12 @@ data class Tea(
     val gaiwanVolume: Int = Vessel.Gaiwan.defaultVolume,
     val yixingVolume: Int = Vessel.Yixing.defaultVolume,
     val westernVolume: Int = Vessel.Western.defaultVolume,
+    /** Откуда время, вода и граммы; null: вписаны самим или чай старше этой отметки. */
+    val numbersFrom: NumbersFrom? = null,
+    /** Числа с тех пор правили. */
+    @ColumnInfo(defaultValue = "0") val numbersEdited: Boolean = false,
+    /** Страницы, с которых ИИ взял сведения. */
+    @ColumnInfo(defaultValue = "") val sources: List<String> = emptyList(),
 )
 
 /** Пачка. Граммы уходят сначала из старой. */
