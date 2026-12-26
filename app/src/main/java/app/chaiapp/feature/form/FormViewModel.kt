@@ -14,8 +14,12 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.chaiapp.ChaiApplication
 import app.chaiapp.chai
+import app.chaiapp.core.data.PictureKind
 import app.chaiapp.core.data.TeaRepository
 import app.chaiapp.core.tea.TeaType
+import app.chaiapp.core.tea.Vessel
+import app.chaiapp.core.tea.hostOf
+import app.chaiapp.core.tea.linkIn
 import app.chaiapp.core.ui.appLocale
 import app.chaiapp.core.ui.numberText
 import app.chaiapp.feature.ai.AiDesk
@@ -73,6 +77,10 @@ class FormViewModel(private val app: Application, private val repository: TeaRep
 
     val currency: StateFlow<String> = repository.currency.stateIn(viewModelScope, SharingStarted.Eagerly, TeaRepository.DEFAULT_CURRENCY)
 
+    /** Кого предложить в «Продавец»: прежние покупки, а для нового сайта его адрес. */
+    var shops by mutableStateOf<List<String>>(emptyList())
+        private set
+
     init {
         teaId?.let { desk.edit(it, open = true) }
         if (draftId != null) desk.clear(AiTarget.Draft(draftId))
@@ -98,13 +106,29 @@ class FormViewModel(private val app: Application, private val repository: TeaRep
             form = kept.copy(draftId = draftId)
         } else {
             viewModelScope.launch {
-                form = when {
+                val read = when {
                     teaId != null -> repository.tea(teaId)?.takeIf { !it.isGone }?.let { FormState.edit(it, ::number) }
                     draftId != null -> repository.draft(draftId)?.let { FormState.fromJson(it.form) }?.copy(draftId = draftId)
-                    else -> FormState()
+                    else -> FormState(sources = listOfNotNull(saved.get<String>("link")?.let(::linkIn)))
                 }
-                if (form == null) result = FormResult.Closed
+                form = read
+                if (read == null) result = FormResult.Closed else prepare()
             }
+        }
+        viewModelScope.launch {
+            val known = repository.shops.first()
+            val site = snapshotFlow { form }.first { it != null }?.let { it.sources.firstOrNull() ?: it.ask.link }.orEmpty()
+            shops = if (site.isEmpty() || repository.shopAt(hostOf(site)) != null) known else listOf(hostOf(site)) + known
+        }
+    }
+
+    /** Новый чай начинает с привычного объёма, а продавца с знакомого сайта вписывает приложение. Форма уже открыта и этого не ждёт. */
+    private suspend fun prepare() {
+        val site = form?.takeIf { !it.isEdit }?.let { it.sources.firstOrNull() ?: it.ask.link } ?: return
+        val usual = repository.usualVolumes()
+        val shop = if (site.isEmpty()) null else repository.shopAt(hostOf(site))
+        form = form?.let {
+            it.copy(volumes = usual + it.volumes, values = if (shop == null || it[Field.Shop].isNotBlank()) it.values else it.values + (Field.Shop to shop))
         }
     }
 
@@ -131,20 +155,26 @@ class FormViewModel(private val app: Application, private val repository: TeaRep
         target?.let(desk::clear)
     }
 
-    /** Нарисовать картинку из снимка: сам снимок в карточку не попадает. */
-    fun redraw(uri: Uri) {
-        val to = target ?: return
+    /** Нарисовать картинку из нового снимка: сам снимок в карточку не попадает. */
+    fun redraw(kind: PictureKind, uri: Uri) {
         importing = true
         viewModelScope.launch {
             val name = repository.photos.import(uri)
             importing = false
-            val current = form ?: return@launch
-            if (name == null) {
-                photoFailed = true
-            } else {
-                gate = desk.redraw(to, name, current[Field.Name].trim(), current.type ?: TeaType.Other, current.photo).takeIf { it != AiGate.Open }
-            }
+            if (name == null) photoFailed = true else draw(pack = name.takeIf { kind == PictureKind.Pack }, tea = name.takeIf { kind == PictureKind.Tea })
         }
+    }
+
+    /** Нарисовать без нового снимка: из тех, по которым ИИ заполнил карточку, или по типу чая. */
+    fun redraw(kind: PictureKind) {
+        val ask = form?.ask ?: return
+        viewModelScope.launch { draw(ask.pack.takeIf { kind == PictureKind.Pack }, ask.leaf) }
+    }
+
+    private suspend fun draw(pack: String?, tea: String?) {
+        val to = target ?: return
+        val current = form ?: return
+        gate = desk.redraw(to, pack, tea, current[Field.Name].trim(), current.type ?: TeaType.Other, current.photo).takeIf { it != AiGate.Open }
     }
 
     private fun change(block: (FormState) -> FormState) {
@@ -156,6 +186,9 @@ class FormViewModel(private val app: Application, private val repository: TeaRep
     fun setValue(field: Field, value: String) = change { it.with(field, value) }
     fun leave(field: Field) = change { it.checked(field) }
     fun setType(type: TeaType) = change { it.withType(type, ::number) }
+    fun setVessel(vessel: Vessel) = change { it.withVessel(vessel) }
+    fun setVolume(ml: Int) = change { it.withVolume(ml) }
+    fun stepVolume(direction: Int) = change { it.withVolume(it.volume + direction * it.shownVessel.step) }
     fun stepRinses(direction: Int) = change { it.withRinses(it.rinses + direction) }
     fun removePhoto() {
         target?.let(desk::cancelDrawing)

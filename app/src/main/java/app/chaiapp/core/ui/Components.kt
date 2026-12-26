@@ -30,13 +30,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.theme.ChaiColors
 import app.chaiapp.core.theme.ChaiShape
 import app.chaiapp.core.theme.ChaiSize
 import app.chaiapp.core.theme.ChaiSpace
-import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.theme.ChaiType
 import app.chaiapp.core.theme.cardShadow
 import app.chaiapp.core.theme.colors
@@ -154,19 +155,31 @@ fun ChaiChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Mod
             .heightIn(min = ChaiSize.touch)
             .selectable(selected = selected, role = Role.RadioButton, interactionSource = null, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
+    ) { ChipFace(text, selected, dot) }
+}
+
+/** Готовый ответ под полем: выглядит как фишка, но ничего не держит выбранным. */
+@Composable
+fun SuggestChip(text: String, onClick: () -> Unit) {
+    Box(
+        Modifier.heightIn(min = ChaiSize.touch).clickable(role = Role.Button, interactionSource = null, indication = null, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { ChipFace(text, selected = false, dot = null) }
+}
+
+@Composable
+private fun ChipFace(text: String, selected: Boolean, dot: TeaType?) {
+    Row(
+        Modifier
+            .heightIn(min = ChaiSize.chip)
+            .background(if (selected) ChaiColors.ink else ChaiColors.surface, ChaiShape.pill)
+            .border(1.dp, if (selected) ChaiColors.ink else ChaiColors.outline, ChaiShape.pill)
+            .padding(horizontal = ChaiSpace.s4, vertical = ChaiSpace.s1),
+        horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s2),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            Modifier
-                .heightIn(min = ChaiSize.chip)
-                .background(if (selected) ChaiColors.ink else ChaiColors.surface, ChaiShape.pill)
-                .border(1.dp, if (selected) ChaiColors.ink else ChaiColors.outline, ChaiShape.pill)
-                .padding(horizontal = ChaiSpace.s4, vertical = ChaiSpace.s1),
-            horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s2),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (dot != null) TypeDot(dot)
-            Text(text, style = ChaiType.label, color = if (selected) ChaiColors.surface else ChaiColors.ink, maxLines = 1)
-        }
+        if (dot != null) TypeDot(dot)
+        Text(text, style = ChaiType.label, color = if (selected) ChaiColors.surface else ChaiColors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

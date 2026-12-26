@@ -181,14 +181,31 @@ private fun Switch(on: Boolean) {
 
 /** Строка выбора в шторке: галочка у выбранного. */
 @Composable
-fun PickRow(title: String, selected: Boolean, onClick: () -> Unit, caption: String? = null, first: Boolean = false, dot: TeaType? = null) {
+fun PickRow(
+    title: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    caption: String? = null,
+    first: Boolean = false,
+    dot: TeaType? = null,
+    picture: (@Composable () -> Unit)? = null,
+) {
     SplitRow(
         modifier = Modifier
             .topLine(!first)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .heightIn(min = ChaiSize.touch)
             .padding(vertical = ChaiSpace.s2),
-        left = { RowTitle(title, caption, dot, false) },
+        left = {
+            if (picture == null) {
+                RowTitle(title, caption, dot, false)
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s3), verticalAlignment = Alignment.CenterVertically) {
+                    picture()
+                    RowTitle(title, caption, dot, false)
+                }
+            }
+        },
         right = { if (selected) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(22.dp), tint = ChaiColors.ink) },
     )
 }

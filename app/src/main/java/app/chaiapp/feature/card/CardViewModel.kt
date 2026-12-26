@@ -32,6 +32,7 @@ data class CardUi(
 
 class CardViewModel(private val repository: TeaRepository, private val background: CoroutineScope, saved: SavedStateHandle) : ViewModel() {
     private val id = checkNotNull(saved.get<String>("id")).toLong()
+    val shops = repository.shops.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val ui: StateFlow<CardUi> = combine(repository.watchTea(id), repository.currency, repository.brews(id)) { full, currency, brews ->
         CardUi(false, full?.takeIf { it.tea.status != TeaStatus.Gone }, currency, brews)

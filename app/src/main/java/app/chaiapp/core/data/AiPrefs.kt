@@ -7,10 +7,15 @@ import java.time.ZoneId
 /** Как человек платит сервису: кладёт деньги вперёд или по счёту в конце месяца. */
 enum class AiPay { Before, After }
 
+/** Картинка для коллекции: вместе с упаковкой, один чай или готовый снимок типа (его рисовать не надо). */
+enum class PictureKind { Pack, Tea, Ready }
+
 /** Настройки ИИ и деньги. Суммы в миллионных долях доллара. Самого ключа здесь нет: он в сейфе. */
 data class AiPrefs(
     val on: Boolean = true,
     val draw: Boolean = true,
+    /** Последний выбор картинки. */
+    val picture: PictureKind = PictureKind.Pack,
     /** Null: подключение не закончено. */
     val pay: AiPay? = null,
     val balance: Long = 0,
@@ -46,6 +51,7 @@ data class AiPrefs(
 
         internal const val ON = "ai_on"
         internal const val DRAW = "ai_draw"
+        internal const val PICTURE = "ai_picture"
         internal const val PAY = "ai_pay"
         internal const val BALANCE = "ai_balance"
         internal const val LIMIT = "ai_limit"
@@ -56,6 +62,7 @@ data class AiPrefs(
         fun of(saved: Map<String, String>) = AiPrefs(
             on = saved[ON] != "0",
             draw = saved[DRAW] != "0",
+            picture = PictureKind.entries.firstOrNull { it.name == saved[PICTURE] } ?: PictureKind.Pack,
             pay = AiPay.entries.firstOrNull { it.name == saved[PAY] },
             balance = saved[BALANCE]?.toLongOrNull() ?: 0,
             limit = saved[LIMIT]?.toIntOrNull() ?: DEFAULT_LIMIT,

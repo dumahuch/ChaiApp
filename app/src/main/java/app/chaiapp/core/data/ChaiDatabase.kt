@@ -42,6 +42,10 @@ interface TeaDao {
     @Insert
     suspend fun insertPacks(packs: List<Pack>)
 
+    /** Продавцы всех покупок, последние первыми. */
+    @Query("SELECT shop FROM pack WHERE shop != '' ORDER BY id DESC")
+    fun shops(): Flow<List<String>>
+
     @Query("DELETE FROM pack WHERE teaId = :teaId")
     suspend fun deletePacks(teaId: Long)
 

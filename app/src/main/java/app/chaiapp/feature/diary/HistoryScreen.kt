@@ -2,7 +2,6 @@ package app.chaiapp.feature.diary
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -30,7 +29,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -192,14 +190,9 @@ private fun DayCell(
     stain: Dp,
     onDay: (LocalDate?) -> Unit,
 ) {
-    val number = day.dayOfMonth.toString()
-    val style = ChaiType.day.copy(
-        textDecoration = if (isToday) TextDecoration.Underline else null,
-        fontWeight = if (isToday) ChaiType.strong.fontWeight else ChaiType.body.fontWeight,
-    )
     val cell = Modifier.fillMaxWidth().height(ChaiSize.touch).clip(ChaiShape.field)
     if (brews.isEmpty()) {
-        Box(cell, contentAlignment = Alignment.Center) { Text(number, style = style, color = ChaiColors.inkSoft) }
+        Box(cell, contentAlignment = Alignment.Center) { DayNumber(day, isToday, ChaiColors.inkSoft) }
         return
     }
     val label = stringResource(R.string.day_records, dateText(day, today), brews.size)
@@ -217,6 +210,6 @@ private fun DayCell(
         } else {
             Stains(brews, stain, DpOffset((-2).dp, (-3).dp), DpOffset(2.dp, 3.dp), Modifier.fillMaxWidth())
         }
-        Text(number, style = style, color = if (selected) ChaiColors.surface else ChaiColors.ink)
+        DayNumber(day, isToday, if (selected) ChaiColors.surface else ChaiColors.ink)
     }
 }

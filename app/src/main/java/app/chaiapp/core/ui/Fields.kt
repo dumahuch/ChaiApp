@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -164,6 +166,22 @@ fun ChaiField(
     }
 }
 
+/** Что предложить под полем: пусто, последние; набирают, подходящие; имя вписано целиком, ничего. */
+fun suggestions(all: List<String>, typed: String): List<String> {
+    val text = typed.trim()
+    if (all.any { it.equals(text, ignoreCase = true) }) return emptyList()
+    return all.filter { it.contains(text, ignoreCase = true) }.take(MAX_SUGGESTIONS)
+}
+
+/** Готовые ответы под полем: касание вписывает. Нечего предложить, места не занимают. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SuggestChips(all: List<String>, typed: String, onPick: (String) -> Unit) {
+    val shown = suggestions(all, typed)
+    if (shown.isEmpty()) return
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s2)) { shown.forEach { name -> SuggestChip(name) { onPick(name) } } }
+}
+
 /** Поле, которое открывает список. */
 @Composable
 fun ChaiSelect(
@@ -312,3 +330,5 @@ private fun FieldBox(
         content = content,
     )
 }
+
+private const val MAX_SUGGESTIONS = 4

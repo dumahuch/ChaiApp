@@ -18,8 +18,10 @@ import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.tea.Vessel
 import app.chaiapp.core.tea.grams
 import app.chaiapp.core.tea.left
+import app.chaiapp.core.tea.packTotal
 import app.chaiapp.core.tea.seconds
 import app.chaiapp.core.tea.volume
+import app.chaiapp.core.ui.suggestions
 import app.chaiapp.feature.form.Field
 import app.chaiapp.feature.form.FormState
 import app.chaiapp.feature.stand.Samples
@@ -303,5 +305,51 @@ class RepositoryTest {
         repository.addPack(id, Pack(grams = 10.0, currency = "€"))
         repository.restoreBrew(again)
         assertEquals(58.0, repository.tea(id)!!.left, 0.0)
+    }
+
+    @Test
+    fun newTeaTakesTheChosenVesselAndItsVolume() = runBlocking {
+        val shown = form().with(Field.BestVessel, "Исинский чайник")
+        assertEquals("советуют исинский", Vessel.Yixing, shown.shownVessel)
+        val first = repository.tea(save(shown.withVessel(Vessel.Gaiwan).withVolume(150)))!!
+        assertEquals(Vessel.Gaiwan to 150, first.tea.vessel to first.tea.volume)
+        assertEquals("граммы считаются от объёма", 7.5, first.grams!!, 0.0)
+        assertEquals("следующий чай начнёт с привычного", mapOf(Vessel.Gaiwan to 150), repository.usualVolumes())
+
+        // Посуда без времени проливов не годится, даже если её выбрали раньше
+        val western = form().withVessel(Vessel.Gaiwan).with(Field.Gongfu, "")
+        assertEquals(listOf(Vessel.Western), western.vessels)
+        assertEquals(Vessel.Western, repository.tea(save(western))!!.tea.vessel)
+
+        val back = FormState.fromJson(shown.withVolume(90).toJson())!!
+        assertEquals(Vessel.Yixing to 90, back.shownVessel to back.volume)
+    }
+
+    @Test
+    fun openedPackIsNotCountedAsFull() = runBlocking {
+        val opened = repository.tea(save(form().with(Field.Left, "35")))!!
+        assertEquals(100.0 to 35.0, opened.packTotal to opened.left)
+        assertEquals("пусто значит целая", 100.0, repository.tea(save(form("Б")))!!.left, 0.0)
+        assertEquals("пачка кончилась", 0.0, repository.tea(save(form("В").with(Field.Left, "0")))!!.left, 0.0)
+        val weighed = repository.tea(save(form("Г").with(Field.PackGrams, "").with(Field.Left, "40")))!!
+        assertEquals("известен только остаток", 40.0 to 40.0, weighed.packTotal to weighed.left)
+        assertNotNull(form().with(Field.Left, "120").checkedAll().errors[Field.Left])
+        assertNull("вес исправили, ошибка ушла", form().with(Field.Left, "120").checked(Field.Left).with(Field.PackGrams, "200").checked(Field.PackGrams).errors[Field.Left])
+        assertNull("у готового чая остаток бывает больше последней пачки", FormState.edit(opened) { "$it" }.with(Field.Left, "120").checkedAll().errors[Field.Left])
+    }
+
+    @Test
+    fun sellersAreRemembered() = runBlocking {
+        save(form("А").with(Field.Shop, "Moychay"))
+        save(form("Б").with(Field.Shop, "Чайная лавка").copy(sources = listOf("https://www.lavka.example/a")))
+        save(form("В").with(Field.Shop, "moychay "))
+        assertEquals(listOf("moychay", "Чайная лавка"), repository.shops.first())
+        assertEquals("Чайная лавка", repository.shopAt("lavka.example"))
+        assertNull(repository.shopAt("other.example"))
+
+        val all = listOf("Moychay", "Чайная лавка", "Чай 108", "Yunnan", "What-Cha")
+        assertEquals("пусто: последние четыре", all.take(4), suggestions(all, ""))
+        assertEquals(listOf("Чайная лавка", "Чай 108"), suggestions(all, "чай"))
+        assertEquals("вписано целиком", emptyList<String>(), suggestions(all, "чай 108"))
     }
 }

@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -29,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import app.chaiapp.core.data.AiPrefs
+import app.chaiapp.core.tea.linkIn
 import app.chaiapp.core.ui.ChaiSheet
 import app.chaiapp.core.ui.LocalSnack
 import app.chaiapp.core.ui.appLocale
@@ -58,8 +60,8 @@ import kotlinx.coroutines.launch
 /* Экраны ИИ: помощник, подключение, новый чай по фото. */
 
 internal const val AI = "ai?topup={topup}"
-internal const val CONNECT = "connect?only={only}&after={after}"
-internal const val ASK = "ask?draft={draft}"
+internal const val CONNECT = "connect?only={only}&after={after}&link={link}"
+internal const val ASK = "ask?draft={draft}&link={link}"
 
 private fun CoroutineScope.launchUnit(work: suspend () -> Unit) {
     launch { work() }
@@ -80,13 +82,21 @@ internal fun rememberAi(): AiUi? {
     return if (key.loading) null else AiUi(key, shown, month, app.ai.service.perTea(shown.draw))
 }
 
-/** Шторка «почему нельзя» и что с этим сделать. [toPhoto]: после починки сразу открыть экран с фото. */
+/** Шторка «почему нельзя» и что с этим сделать. [toPhoto]: после починки сразу открыть экран с фото и ссылкой [link]. */
 @Composable
-internal fun GateHost(gate: AiGate?, nav: NavHostController, onClose: () -> Unit, onManual: () -> Unit, toPhoto: Boolean, manual: Int = R.string.add_manual) {
+internal fun GateHost(
+    gate: AiGate?,
+    nav: NavHostController,
+    onClose: () -> Unit,
+    onManual: () -> Unit,
+    toPhoto: Boolean,
+    manual: Int = R.string.add_manual,
+    link: String = "",
+) {
     val app = LocalContext.current.applicationContext as ChaiApplication
     val ai = rememberAi()
     if (gate == null || gate == AiGate.Open || ai == null) return
-    val after = if (toPhoto) "photo" else ""
+    val after = if (toPhoto) "photo&link=${Uri.encode(link)}" else ""
     ChaiSheet(onClose) {
         GateSheet(
             gate, ai.prefs,
@@ -98,7 +108,7 @@ internal fun GateHost(gate: AiGate?, nav: NavHostController, onClose: () -> Unit
                     AiGate.NoMoney -> nav.open("ai?topup=1")
                     else -> {
                         app.background.launchUnit { app.repository.setAiOn(true) }
-                        if (toPhoto) nav.open("ask")
+                        if (toPhoto) nav.open(askWith(link))
                     }
                 }
             },
@@ -110,6 +120,8 @@ internal fun GateHost(gate: AiGate?, nav: NavHostController, onClose: () -> Unit
         )
     }
 }
+
+private fun askWith(link: String) = if (link.isEmpty()) "ask" else "ask?link=${Uri.encode(link)}"
 
 /** Адрес в буфер: открыть его человек решит сам. */
 private fun Context.copyAddress(address: String) =
@@ -146,7 +158,7 @@ internal fun AiRoute(nav: NavHostController, topUp: Boolean) {
 }
 
 @Composable
-internal fun ConnectRoute(nav: NavHostController, toPhoto: Boolean, model: ConnectViewModel = viewModel(factory = ConnectViewModel.Factory)) {
+internal fun ConnectRoute(nav: NavHostController, toPhoto: Boolean, link: String, model: ConnectViewModel = viewModel(factory = ConnectViewModel.Factory)) {
     val context = LocalContext.current
     val snack = LocalSnack.current
     val resources = LocalResources.current
@@ -160,18 +172,19 @@ internal fun ConnectRoute(nav: NavHostController, toPhoto: Boolean, model: Conne
     }
     LaunchedEffect(model.finished) {
         if (!model.finished) return@LaunchedEffect
-        if (toPhoto) nav.navigate("ask") { popUpTo(CONNECT) { inclusive = true } } else nav.close()
+        if (toPhoto) nav.navigate(askWith(link)) { popUpTo(CONNECT) { inclusive = true } } else nav.close()
         snack.show(resources.getString(if (ui.keyOnly) R.string.ai_key_changed else R.string.ai_connected))
     }
     val leave = {
         model.cancel()
         nav.close()
     }
-    BackHandler { leave() }
+    BackHandler { if (!model.back()) leave() }
     ConnectScreen(
         ui, model.key,
         ConnectActions(
             onCancel = leave,
+            onService = model::serviceChosen,
             onPaste = { clipboard.text()?.let { model.key.setTextAndPlaceCursorAtEnd(it.trim().take(400)) } },
             onCheck = {
                 model.check { saved ->
@@ -214,6 +227,8 @@ internal fun AskRoute(nav: NavHostController, model: AskViewModel = viewModel(fa
         if (model.photoFailed) snack.show(resources.getString(R.string.photo_failed))
         model.photoFailed = false
     }
+    val context = LocalContext.current
+    val clipboard = remember { context.getSystemService(ClipboardManager::class.java) }
     var shot by rememberSaveable { mutableStateOf(Shot.Pack) }
     val pictures = rememberPictures { model.importPhoto(shot, it) }
     val form = model.form ?: return
@@ -266,7 +281,11 @@ internal fun AskRoute(nav: NavHostController, model: AskViewModel = viewModel(fa
                         pictures.gallery()
                     },
                     onRemove = model::remove,
-                    onDraw = model::setDraw,
+                    onPasteLink = {
+                        val found = linkIn(clipboard.text())
+                        if (found == null) snack.show(resources.getString(R.string.ask_paste_none)) else model.setLink(found)
+                    },
+                    onPicture = model::setPicture,
                     onFill = model::fill,
                     onCancel = leave,
                 ),

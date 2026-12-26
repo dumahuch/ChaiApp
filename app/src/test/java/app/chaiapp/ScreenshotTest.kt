@@ -1,31 +1,5 @@
 package app.chaiapp
 
-import app.chaiapp.feature.settings.SoundSheet
-import app.chaiapp.feature.settings.TourSheet
-import app.chaiapp.feature.tour.TourOffer
-import app.chaiapp.feature.settings.AppIcon
-import app.chaiapp.feature.settings.IconSheet
-import app.chaiapp.feature.settings.SettingsScreen
-import app.chaiapp.feature.settings.SettingsActions
-import app.chaiapp.feature.settings.RestoreSheet
-import app.chaiapp.feature.settings.RestoreAsk
-import app.chaiapp.feature.settings.ProblemSheet
-import app.chaiapp.feature.settings.CurrencySheet
-import app.chaiapp.feature.settings.BackupState
-import app.chaiapp.feature.settings.BackupScreen
-import app.chaiapp.feature.settings.BackupProblem
-import app.chaiapp.feature.settings.BackupActions
-import app.chaiapp.core.ui.LocalPets
-import app.chaiapp.core.data.TimerSound
-import app.chaiapp.core.data.Prefs
-import app.chaiapp.core.data.BackupFailed
-import java.time.YearMonth
-import java.time.LocalDate
-import app.chaiapp.feature.diary.dayOf
-import app.chaiapp.feature.diary.LogScreen
-import app.chaiapp.feature.diary.HistoryScreen
-import app.chaiapp.feature.diary.BrewSheet
-import app.chaiapp.feature.diary.BrewActions
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -37,11 +11,24 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
-import app.chaiapp.core.theme.ChaiColors
-import app.chaiapp.core.theme.ChaiTheme
+import app.chaiapp.core.data.BackupFailed
 import app.chaiapp.core.data.Brew
 import app.chaiapp.core.data.BrewFull
 import app.chaiapp.core.data.Draft
+import app.chaiapp.core.data.Prefs
+import app.chaiapp.core.data.SortOrder
+import app.chaiapp.core.data.TeaFull
+import app.chaiapp.core.data.TimerSound
+import app.chaiapp.core.data.Tweak
+import app.chaiapp.core.tea.TeaType
+import app.chaiapp.core.tea.Vessel
+import app.chaiapp.core.theme.ChaiColors
+import app.chaiapp.core.theme.ChaiTheme
+import app.chaiapp.core.ui.LocalPets
+import app.chaiapp.core.ui.SheetBody
+import app.chaiapp.core.ui.SheetHandle
+import app.chaiapp.core.ui.VesselSheet
+import app.chaiapp.core.ui.numberText
 import app.chaiapp.feature.brew.BrewClock
 import app.chaiapp.feature.brew.BrewSession
 import app.chaiapp.feature.brew.Phase
@@ -50,21 +37,14 @@ import app.chaiapp.feature.brew.StepKind
 import app.chaiapp.feature.brew.TimerActions
 import app.chaiapp.feature.brew.TimerScreen
 import app.chaiapp.feature.brew.TimerState
-import app.chaiapp.feature.rate.RateActions
-import app.chaiapp.feature.rate.RateScreen
-import app.chaiapp.feature.rate.RateSubject
-import app.chaiapp.core.data.SortOrder
-import app.chaiapp.core.data.TeaFull
-import app.chaiapp.core.data.Tweak
-import app.chaiapp.core.tea.TeaType
-import app.chaiapp.core.tea.Vessel
-import app.chaiapp.core.ui.SheetBody
-import app.chaiapp.core.ui.SheetHandle
-import app.chaiapp.core.ui.numberText
 import app.chaiapp.feature.card.CardActions
 import app.chaiapp.feature.card.CardScreen
 import app.chaiapp.feature.card.PackSheet
-import app.chaiapp.feature.card.VesselSheet
+import app.chaiapp.feature.diary.BrewActions
+import app.chaiapp.feature.diary.BrewSheet
+import app.chaiapp.feature.diary.HistoryScreen
+import app.chaiapp.feature.diary.LogScreen
+import app.chaiapp.feature.diary.dayOf
 import app.chaiapp.feature.form.Field
 import app.chaiapp.feature.form.FormActions
 import app.chaiapp.feature.form.FormScreen
@@ -78,11 +58,31 @@ import app.chaiapp.feature.home.ShelfFilter
 import app.chaiapp.feature.home.ShelfUi
 import app.chaiapp.feature.home.Tab
 import app.chaiapp.feature.home.buildShelf
-import app.chaiapp.feature.stand.Samples
 import app.chaiapp.feature.probe.ProbeContent
-import java.io.File
-import java.util.Locale
+import app.chaiapp.feature.rate.RateActions
+import app.chaiapp.feature.rate.RateScreen
+import app.chaiapp.feature.rate.RateSubject
+import app.chaiapp.feature.settings.AppIcon
+import app.chaiapp.feature.settings.BackupActions
+import app.chaiapp.feature.settings.BackupProblem
+import app.chaiapp.feature.settings.BackupScreen
+import app.chaiapp.feature.settings.BackupState
+import app.chaiapp.feature.settings.CurrencySheet
+import app.chaiapp.feature.settings.IconSheet
+import app.chaiapp.feature.settings.ProblemSheet
+import app.chaiapp.feature.settings.RestoreAsk
+import app.chaiapp.feature.settings.RestoreSheet
+import app.chaiapp.feature.settings.SettingsActions
+import app.chaiapp.feature.settings.SettingsScreen
+import app.chaiapp.feature.settings.SoundSheet
+import app.chaiapp.feature.settings.TourSheet
+import app.chaiapp.feature.stand.Samples
+import app.chaiapp.feature.tour.TourOffer
 import com.github.takahirom.roborazzi.captureRoboImage
+import java.io.File
+import java.time.LocalDate
+import java.time.YearMonth
+import java.util.Locale
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -172,7 +172,7 @@ abstract class Shots {
         CardScreen(full, "€", { File(it) }, now, CardActions(), clock?.let { { it } }, brews = brews)
 
     @Composable
-    protected fun Form(form: FormState) = FormScreen(form, "€", { File(it) }, false, null, {}, FormActions())
+    protected fun Form(form: FormState) = FormScreen(form, "€", { File(it) }, false, null, {}, FormActions(), shops = listOf("Чайная лавка", "Moychay", "Yunnan Sourcing"))
 
     /** Шторка живёт в отдельном окне, поэтому на снимке стоит её содержимое на том же фоне. */
     @Composable
@@ -348,10 +348,10 @@ class SheetShots : Shots() {
     fun sheetType() = shoot("sheet-type", english = false, on = setOf("phone", "narrow")) { Sheet { TypeSheet(TeaType.Oolong) {} } }
 
     @Test
-    fun sheetVessel() = shoot("sheet-vessel", english = false, on = setOf("phone", "narrow")) { Sheet { VesselSheet(Samples.teas(now)[0]) {} } }
+    fun sheetVessel() = shoot("sheet-vessel", english = false, on = setOf("phone", "narrow")) { Sheet { VesselSheet(Vessel.entries, Vessel.Yixing) {} } }
 
     @Test
-    fun sheetPack() = shoot("sheet-pack", english = false, on = setOf("phone", "narrow")) { Sheet { PackSheet(Samples.teas(now)[0].packs.last(), "€") {} } }
+    fun sheetPack() = shoot("sheet-pack", english = false, on = setOf("phone", "narrow")) { Sheet { PackSheet(Samples.teas(now)[0].packs.last().copy(shop = ""), "€", listOf("Чайная лавка", "Moychay", "Yunnan Sourcing")) {} } }
 
     @Test
     fun sheetQuick() = shoot("sheet-quick", english = false, on = setOf("phone", "narrow")) { Sheet { QuickSheet(shelf(Samples.teas(now)).recent, {}, {}, {}) } }

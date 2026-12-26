@@ -11,7 +11,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.chaiapp.chai
+import app.chaiapp.core.data.PictureKind
 import app.chaiapp.core.data.TeaRepository
+import app.chaiapp.core.tea.linkIn
+import app.chaiapp.core.tea.linkOf
 import app.chaiapp.feature.ai.AiDesk
 import app.chaiapp.feature.ai.AiGate
 import app.chaiapp.feature.ai.AiTarget
@@ -19,7 +22,6 @@ import app.chaiapp.feature.ai.AskState
 import app.chaiapp.feature.form.AskData
 import app.chaiapp.feature.form.Field
 import app.chaiapp.feature.form.FormState
-import app.chaiapp.feature.form.linkOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -71,7 +73,11 @@ class AskViewModel(
                 kept != null -> form = kept
                 stored != null -> form = stored
                 draft.value != null -> gone = true
-                else -> form = FormState(ask = AskData(waiting = true))
+                else -> {
+                    // Ссылкой могли поделиться из браузера: она уже проверена, но доверия к чужому тексту нет
+                    val link = saved.get<String>("link")?.let(::linkIn).orEmpty()
+                    form = FormState(ask = AskData(waiting = true, link = link, picture = repository.prefsNow().ai.picture))
+                }
             }
         }
     }
@@ -88,7 +94,10 @@ class AskViewModel(
     fun cameraTarget(): Uri = repository.photos.cameraTarget()
     fun setName(text: String) = change { it.with(Field.Name, text) }
     fun setLink(text: String) = changeAsk { it.copy(link = text.take(1000)) }
-    fun setDraw(on: Boolean) = changeAsk { it.copy(draw = on) }
+    fun setPicture(kind: PictureKind) {
+        changeAsk { it.copy(picture = kind) }
+        background.launch { repository.setAiPicture(kind) }
+    }
     fun remove(shot: Shot) = put(shot, null)
 
     private fun put(shot: Shot, name: String?) = changeAsk { if (shot == Shot.Pack) it.copy(pack = name) else it.copy(leaf = name) }
@@ -130,8 +139,9 @@ class AskViewModel(
     /** Дальше без ИИ: название и снимок чая переходят в обычную форму. */
     fun manual() {
         val current = form ?: return
+        val link = linkOf(current.ask.link).orEmpty()
         viewModelScope.launch {
-            val id = store(current.copy(photo = current.ask.leaf, ask = current.ask.copy(waiting = false), touched = true))
+            val id = store(current.copy(photo = current.ask.leaf, ask = current.ask.copy(waiting = false, link = link), sources = listOf(link).filter { it.isNotEmpty() }, touched = true))
             desk.clear(AiTarget.Draft(id))
             ready = true
         }

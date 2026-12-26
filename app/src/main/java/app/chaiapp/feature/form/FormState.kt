@@ -6,11 +6,14 @@ import app.chaiapp.core.ai.AnswerVessel
 import app.chaiapp.core.ai.Season
 import app.chaiapp.core.ai.TeaAnswer
 import app.chaiapp.core.data.Pack
+import app.chaiapp.core.data.PictureKind
 import app.chaiapp.core.data.Tea
 import app.chaiapp.core.data.TeaFull
 import app.chaiapp.core.data.TeaStatus
 import app.chaiapp.core.tea.NumbersFrom
 import app.chaiapp.core.tea.TeaType
+import app.chaiapp.core.tea.VOLUME_RANGE
+import app.chaiapp.core.tea.Vessel
 import app.chaiapp.core.tea.bestVessel
 import app.chaiapp.core.tea.clean
 import app.chaiapp.core.tea.editLastPack
@@ -18,7 +21,6 @@ import app.chaiapp.core.tea.left
 import app.chaiapp.core.tea.packTotal
 import app.chaiapp.core.tea.parseNumber
 import app.chaiapp.core.tea.parseSeconds
-import app.chaiapp.core.tea.vesselsFor
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -45,9 +47,13 @@ data class AskData(
     val pack: String? = null,
     val leaf: String? = null,
     val link: String = "",
-    val draw: Boolean = true,
+    /** Что выбрал человек. Что выйдет на деле, говорит [shown]. */
+    val picture: PictureKind = PictureKind.Pack,
 ) {
     val hasPhoto: Boolean get() = pack != null || leaf != null
+
+    /** Без снимка упаковки рисовать её не из чего: остаётся сам чай, а совсем без снимков готовая картинка. */
+    val shown: PictureKind get() = if (picture != PictureKind.Pack || pack != null) picture else if (leaf != null) PictureKind.Tea else PictureKind.Ready
 }
 
 /** Вся форма: новый чай и правка готового. Значения хранятся так, как их ввели. */
@@ -78,6 +84,12 @@ data class FormState(
     val numbersFrom: NumbersFrom? = null,
     val numbersEdited: Boolean = false,
     val sources: List<String> = emptyList(),
+    /** Выбранная посуда; null: ещё не выбирали, стоит та, что советуют. */
+    val vessel: Vessel? = null,
+    /** Сколько воды наливают в каждую посуду. */
+    val volumes: Map<Vessel, Int> = emptyMap(),
+    /** У чая уже есть взвешенные пачки: «Осталось» относится ко всем сразу. */
+    val stocked: Boolean = false,
 ) {
     val isEdit: Boolean get() = teaId != null
 
@@ -90,6 +102,20 @@ data class FormState(
             if (get(Field.Gongfu).isBlank() && get(Field.Western).isBlank()) add(Missing.Infusions)
         }
     val canSave: Boolean get() = missing.isEmpty() && errors.isEmpty()
+
+    /** Посуда, для способа которой вписано время. Пока не вписано никакое, годится любая. */
+    val vessels: List<Vessel>
+        get() {
+            val gongfu = get(Field.Gongfu).isNotBlank()
+            val western = get(Field.Western).isNotBlank()
+            return Vessel.entries.filter { (!gongfu && !western) || (if (it.gongfu) gongfu else western) }
+        }
+    val shownVessel: Vessel get() = vessel?.takeIf { it in vessels } ?: bestVessel(get(Field.BestVessel), vessels)
+    val volume: Int get() = volumeOf(shownVessel)
+    private fun volumeOf(vessel: Vessel) = volumes[vessel] ?: vessel.defaultVolume
+
+    fun withVessel(next: Vessel): FormState = copy(vessel = next, touched = true)
+    fun withVolume(ml: Int): FormState = copy(volumes = volumes + (shownVessel to ml.coerceIn(VOLUME_RANGE)), touched = true)
 
     /** Карточку заполнил ИИ, и её ещё не проверили. */
     val fromAi: Boolean get() = !isEdit && (ai.isNotEmpty() || aiType)
@@ -181,9 +207,13 @@ data class FormState(
         Field.Harvest to listOfNotNull(season?.let(words.season), year?.toString()).joinToString(" ").replaceFirstChar { it.uppercase() },
     )
 
-    /** Проверка после ухода из поля. Границы температуры зависят друг от друга, поэтому проверяются вместе. */
+    /** Проверка после ухода из поля. Границы температуры, вес и остаток зависят друг от друга, поэтому проверяются вместе. */
     fun checked(field: Field): FormState {
-        val group = if (field == Field.TempMin || field == Field.TempMax) listOf(Field.TempMin, Field.TempMax) else listOf(field)
+        val group = when (field) {
+            Field.TempMin, Field.TempMax -> listOf(Field.TempMin, Field.TempMax)
+            Field.PackGrams, Field.Left -> listOf(Field.PackGrams, Field.Left)
+            else -> listOf(field)
+        }
         return copy(errors = errors - group.toSet() + group.mapNotNull { f -> check(f)?.let { f to it } })
     }
 
@@ -251,7 +281,11 @@ data class FormState(
             Field.WesternRatio -> checkNumber(text, 0.2, 5.0, if (',' in text) "0,2" else "0.2", "5")
             Field.PackGrams -> checkNumber(text, 1.0, 10_000.0, "1", "10000")
             Field.Price -> checkNumber(text, 0.0, 100_000.0, "0", "100000")
-            Field.Left -> checkNumber(text, 0.0, 20_000.0, "0", "20000")
+            Field.Left -> checkNumber(text, 0.0, 20_000.0, "0", "20000") ?: run {
+                val weight = parseNumber(get(Field.PackGrams))
+                val left = parseNumber(text)
+                if (!stocked && weight != null && left != null && left > weight) FieldError(R.string.error_left_more) else null
+            }
             else -> null
         }
     }
@@ -293,7 +327,7 @@ data class FormState(
             ask.pack?.let { put("pack", it) }
             ask.leaf?.let { put("leaf", it) }
             put("link", ask.link)
-            put("draw", ask.draw)
+            put("picture", ask.picture.name)
         }
         put("ai", JSONArray(ai.map { it.name }))
         put("aiType", aiType)
@@ -302,6 +336,9 @@ data class FormState(
         numbersFrom?.let { put("numbersFrom", it.name) }
         put("numbersEdited", numbersEdited)
         put("sources", JSONArray(sources))
+        vessel?.let { put("vessel", it.name) }
+        put("volumes", JSONObject().apply { volumes.forEach { (vessel, ml) -> put(vessel.name, ml) } })
+        put("stocked", stocked)
         put("values", JSONObject().apply { values.forEach { (field, text) -> put(field.name, text) } })
     }.toString()
 
@@ -333,11 +370,12 @@ data class FormState(
             numbersEdited = numbersFrom != null && numbersEdited,
             sources = sources,
         )
-        return when {
-            before == null -> tea.copy(vessel = bestVessel(tea.bestVessel, tea))
-            tea.vessel !in vesselsFor(tea) -> tea.copy(vessel = vesselsFor(tea).firstOrNull() ?: tea.vessel)
-            else -> tea
-        }
+        return tea.copy(
+            vessel = shownVessel,
+            gaiwanVolume = volumeOf(Vessel.Gaiwan),
+            yixingVolume = volumeOf(Vessel.Yixing),
+            westernVolume = volumeOf(Vessel.Western),
+        )
     }
 
     /** Пачки после сохранения. Пустая покупка пачки не заводит. */
@@ -346,8 +384,15 @@ data class FormState(
         val price = parseNumber(get(Field.Price))
         val harvest = get(Field.Harvest).trim()
         val shop = get(Field.Shop).trim()
-        if (old.isEmpty() && weight == null && price == null && harvest.isEmpty() && shop.isEmpty()) return emptyList()
-        val packs = editLastPack(old, weight?.let(::clean), if (old.sumOf { it.grams } > 0) parseNumber(get(Field.Left)) else null)
+        val left = parseNumber(get(Field.Left))
+        if (old.isEmpty() && weight == null && left == null && price == null && harvest.isEmpty() && shop.isEmpty()) return emptyList()
+        val packs = if (old.sumOf { it.grams } > 0) {
+            editLastPack(old, weight?.let(::clean), left)
+        } else {
+            // Вес вписан впервые. Пачка могла быть начата, а мог быть известен только остаток
+            val grams = clean(weight ?: left ?: 0.0)
+            old.dropLast(1) + (old.lastOrNull() ?: Pack()).copy(grams = grams, left = left?.let(::clean) ?: grams)
+        }
         val last = packs.last()
         return packs.dropLast(1) + last.copy(
             price = price,
@@ -383,6 +428,9 @@ data class FormState(
                 numbersFrom = tea.numbersFrom,
                 numbersEdited = tea.numbersEdited,
                 sources = tea.sources,
+                vessel = tea.vessel,
+                volumes = mapOf(Vessel.Gaiwan to tea.gaiwanVolume, Vessel.Yixing to tea.yixingVolume, Vessel.Western to tea.westernVolume),
+                stocked = full.packTotal > 0,
                 values = mapOf(
                     Field.Name to tea.name,
                     Field.TempMin to tea.tempMin.toString(),
@@ -429,7 +477,9 @@ data class FormState(
                     pack = json.optString("pack").ifEmpty { null },
                     leaf = json.optString("leaf").ifEmpty { null },
                     link = json.optString("link"),
-                    draw = json.optBoolean("draw", true),
+                    // В черновике прежнего вида был только переключатель «Нарисовать картинку»
+                    picture = PictureKind.entries.firstOrNull { it.name == json.optString("picture") }
+                        ?: if (json.optBoolean("draw", true)) PictureKind.Pack else PictureKind.Ready,
                 ),
                 ai = json.fields("ai"),
                 aiType = json.optBoolean("aiType"),
@@ -438,6 +488,11 @@ data class FormState(
                 numbersFrom = NumbersFrom.entries.firstOrNull { it.name == json.optString("numbersFrom") },
                 numbersEdited = json.optBoolean("numbersEdited"),
                 sources = json.optJSONArray("sources")?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty().filter { it.startsWith("https://") },
+                vessel = Vessel.entries.firstOrNull { it.name == json.optString("vessel") },
+                volumes = json.optJSONObject("volumes")?.let { saved ->
+                    Vessel.entries.filter { saved.has(it.name) }.associateWith { saved.getInt(it.name).coerceIn(VOLUME_RANGE) }
+                }.orEmpty(),
+                stocked = json.optBoolean("stocked"),
             )
         }.getOrNull()
 
@@ -448,18 +503,6 @@ data class FormState(
         }
     }
 }
-
-/** Адрес страницы магазина: «shop.com/tea» становится https. Пустая строка: ссылки нет. Null: это не адрес. */
-fun linkOf(text: String): String? {
-    val typed = text.trim()
-    if (typed.isEmpty()) return ""
-    val full = if (Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:").containsMatchIn(typed) && !Regex("^[^/:]+\\.[^/:]+:\\d+").containsMatchIn(typed)) typed else "https://$typed"
-    val ok = full.length <= 1000 && Regex("^https://[^\\s./@:]+(\\.[^\\s./@:]+)+(/\\S*|\\?\\S*)?$", RegexOption.IGNORE_CASE).matches(full)
-    return if (ok) full else null
-}
-
-/** «https://shop.com/tea» это shop.com. */
-fun hostOf(link: String): String = link.removePrefix("https://").substringBefore('/').substringBefore('?').removePrefix("www.")
 
 /** Удалённый чай править уже нельзя. */
 val TeaFull.isGone: Boolean get() = tea.status == TeaStatus.Gone

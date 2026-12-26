@@ -16,22 +16,23 @@ import androidx.compose.ui.unit.dp
 import app.chaiapp.core.data.AiPay
 import app.chaiapp.core.data.AiPrefs
 import app.chaiapp.core.data.Prefs
-import app.chaiapp.core.data.TeaFull
 import app.chaiapp.core.data.SortOrder
-import app.chaiapp.feature.diary.dayOf
+import app.chaiapp.core.data.TeaFull
 import app.chaiapp.core.tea.NumbersFrom
+import app.chaiapp.core.tea.vesselsFor
 import app.chaiapp.core.tea.volume
 import app.chaiapp.core.theme.ChaiColors
 import app.chaiapp.core.theme.ChaiShape
 import app.chaiapp.core.theme.ChaiSize
 import app.chaiapp.core.ui.LocalPets
-import app.chaiapp.core.ui.isLowWindow
 import app.chaiapp.core.ui.SheetBody
 import app.chaiapp.core.ui.SheetHandle
-import app.chaiapp.core.ui.tourAnchor
+import app.chaiapp.core.ui.VesselSheet
 import app.chaiapp.core.ui.appLocale
+import app.chaiapp.core.ui.isLowWindow
 import app.chaiapp.core.ui.label
 import app.chaiapp.core.ui.numberText
+import app.chaiapp.core.ui.tourAnchor
 import app.chaiapp.feature.ai.AiActions
 import app.chaiapp.feature.ai.AiHelperScreen
 import app.chaiapp.feature.ai.AiUi
@@ -46,10 +47,10 @@ import app.chaiapp.feature.brew.TimerActions
 import app.chaiapp.feature.brew.TimerScreen
 import app.chaiapp.feature.card.CardActions
 import app.chaiapp.feature.card.CardScreen
-import app.chaiapp.feature.card.VesselSheet
 import app.chaiapp.feature.diary.BrewActions
 import app.chaiapp.feature.diary.BrewSheet
 import app.chaiapp.feature.diary.HistoryScreen
+import app.chaiapp.feature.diary.dayOf
 import app.chaiapp.feature.form.AskData
 import app.chaiapp.feature.form.Field
 import app.chaiapp.feature.form.FormActions
@@ -104,7 +105,7 @@ fun TourSceneScreen(scene: TourScene, demo: TourDemo) {
         TourScene.Card, TourScene.CardTuned -> Card(if (scene == TourScene.CardTuned) demo.tuned else demo.tea, demo)
         TourScene.CardVessel -> {
             Card(demo.tea, demo)
-            Sheet { VesselSheet(demo.tea) {} }
+            Sheet { VesselSheet(vesselsFor(demo.tea.tea), demo.tea.tea.vessel) {} }
         }
         TourScene.Timer -> Timer(demo, rest = false)
         TourScene.TimerRest -> Timer(demo, rest = true)

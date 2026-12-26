@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -39,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -53,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import app.chaiapp.R
 import app.chaiapp.core.ai.AiError
 import app.chaiapp.core.data.AiPay
+import app.chaiapp.core.data.PictureKind
+import app.chaiapp.core.tea.linkOf
 import app.chaiapp.core.theme.ChaiColors
 import app.chaiapp.core.theme.ChaiShape
 import app.chaiapp.core.theme.ChaiSize
@@ -65,6 +69,7 @@ import app.chaiapp.core.ui.ChaiCard
 import app.chaiapp.core.ui.ChaiField
 import app.chaiapp.core.ui.ChaiIconButton
 import app.chaiapp.core.ui.ChaiRow
+import app.chaiapp.core.ui.ChaiSheet
 import app.chaiapp.core.ui.DockButtonWidth
 import app.chaiapp.core.ui.DockScreen
 import app.chaiapp.core.ui.EmptyState
@@ -72,19 +77,19 @@ import app.chaiapp.core.ui.FieldPair
 import app.chaiapp.core.ui.Keys
 import app.chaiapp.core.ui.LocalPets
 import app.chaiapp.core.ui.Pet
+import app.chaiapp.core.ui.PickRow
 import app.chaiapp.core.ui.RowsOnlyPadding
 import app.chaiapp.core.ui.SheetTitle
 import app.chaiapp.core.ui.SplitRow
-import app.chaiapp.core.ui.SwitchRow
 import app.chaiapp.core.ui.TeaPhoto
 import app.chaiapp.core.ui.dashedFrame
 import app.chaiapp.core.ui.moneyText
 import app.chaiapp.core.ui.paper
 import app.chaiapp.core.ui.tourAnchor
 import app.chaiapp.feature.ai.AiUi
+import app.chaiapp.feature.form.AskData
 import app.chaiapp.feature.form.Field
 import app.chaiapp.feature.form.FormState
-import app.chaiapp.feature.form.linkOf
 import java.io.File
 import kotlinx.coroutines.delay
 
@@ -97,7 +102,9 @@ class AskActions(
     val onCamera: (Shot) -> Unit = {},
     val onGallery: (Shot) -> Unit = {},
     val onRemove: (Shot) -> Unit = {},
-    val onDraw: (Boolean) -> Unit = {},
+    /** Вставить ссылку из буфера обмена. */
+    val onPasteLink: () -> Unit = {},
+    val onPicture: (PictureKind) -> Unit = {},
     val onFill: () -> Unit = {},
     val onCancel: () -> Unit = {},
 )
@@ -121,6 +128,8 @@ fun askProblem(form: FormState): Int? = when {
 @Composable
 fun AskScreen(form: FormState, ai: AiUi, photo: (String) -> File, importing: Boolean, actions: AskActions) {
     val problem = askProblem(form)
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    val keyboard = LocalFocusManager.current
     val typing = WindowInsets.isImeVisible
     val dock: @Composable ColumnScope.() -> Unit = {
         ChaiButton(stringResource(R.string.ask_fill), actions.onFill, DockButtonWidth, enabled = problem == null && !importing)
@@ -148,17 +157,26 @@ fun AskScreen(form: FormState, ai: AiUi, photo: (String) -> File, importing: Boo
                         )
                     }
                     ChaiField(stringResource(R.string.ask_name), form[Field.Name], actions.onName, placeholder = stringResource(R.string.field_name_example))
-                    ChaiField(
-                        stringResource(R.string.ask_link), form.ask.link, actions.onLink,
-                        placeholder = stringResource(R.string.ask_link_example), hint = stringResource(R.string.ask_link_hint), keys = Keys.Link,
-                    )
+                    Column {
+                        ChaiField(
+                            stringResource(R.string.ask_link), form.ask.link, actions.onLink,
+                            placeholder = stringResource(R.string.ask_link_example), hint = stringResource(R.string.ask_link_hint), keys = Keys.Link,
+                        )
+                        if (form.ask.link.isEmpty()) {
+                            // Кнопка без фона: сдвигаем, чтобы её текст встал по левому краю
+                            ChaiButton(stringResource(R.string.ask_link_paste), actions.onPasteLink, Modifier.offset(x = -ChaiSpace.s3), ChaiButtonKind.Text)
+                        }
+                    }
                 }
                 ChaiCard(padding = RowsOnlyPadding) {
-                    val canDraw = form.ask.hasPhoto
                     if (ai.prefs.draw) {
-                        SwitchRow(
-                            stringResource(R.string.ask_draw), canDraw && form.ask.draw, { if (canDraw) actions.onDraw(it) },
-                            stringResource(if (canDraw) R.string.ask_draw_note else R.string.ask_draw_no_photo), first = true,
+                        val kind = form.ask.shown
+                        ChaiRow(
+                            stringResource(R.string.picture_row), caption = stringResource(kind.note(form.ask)), value = stringResource(if (kind == PictureKind.Ready) R.string.picture_ready_short else kind.label), first = true,
+                            onClick = {
+                                keyboard.clearFocus()
+                                choosing = true
+                            },
                         )
                     }
                     if (ai.prefs.pay == AiPay.After) {
@@ -172,6 +190,37 @@ fun AskScreen(form: FormState, ai: AiUi, photo: (String) -> File, importing: Boo
                 }
             }
         }
+    }
+    if (choosing) {
+        ChaiSheet({ choosing = false }) {
+            PictureSheet(form.ask) {
+                choosing = false
+                actions.onPicture(it)
+            }
+        }
+    }
+}
+
+private val PictureKind.label: Int
+    get() = when (this) {
+        PictureKind.Pack -> R.string.picture_pack
+        PictureKind.Tea -> R.string.picture_tea
+        PictureKind.Ready -> R.string.picture_ready
+    }
+
+/** Из чего выйдет картинка и платная ли она. */
+private fun PictureKind.note(ask: AskData): Int = when (this) {
+    PictureKind.Pack -> R.string.picture_pack_note
+    PictureKind.Tea -> if (ask.leaf != null) R.string.picture_tea_photo_note else R.string.picture_tea_type_note
+    PictureKind.Ready -> R.string.picture_ready_note
+}
+
+/** Какая картинка встанет в коллекцию. Чего выбрать нельзя, того в списке нет. */
+@Composable
+fun PictureSheet(ask: AskData, onPick: (PictureKind) -> Unit) {
+    SheetTitle(stringResource(R.string.picture_title), if (ask.pack == null) stringResource(R.string.picture_need_pack) else null)
+    PictureKind.entries.filter { it != PictureKind.Pack || ask.pack != null }.forEachIndexed { index, kind ->
+        PickRow(stringResource(kind.label), kind == ask.shown, { onPick(kind) }, stringResource(kind.note(ask)), first = index == 0)
     }
 }
 

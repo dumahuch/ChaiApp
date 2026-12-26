@@ -72,11 +72,10 @@ class CardRequest(
     val language: String,
 )
 
+/** Снимка упаковки нет: на картинке её не будет. Нет и снимка чая: он рисуется обычным для своего типа. */
 class PictureRequest(
     val name: String,
     val type: TeaType,
     val pack: ByteArray?,
     val tea: ByteArray?,
-    /** Снимок, о котором неизвестно, упаковка это или сам чай. */
-    val any: ByteArray? = null,
 )

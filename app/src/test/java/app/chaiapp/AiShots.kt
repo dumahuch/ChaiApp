@@ -28,9 +28,11 @@ import app.chaiapp.feature.ask.AddSheet
 import app.chaiapp.feature.ask.AskActions
 import app.chaiapp.feature.ask.AskScreen
 import app.chaiapp.feature.ask.ErrorScreen
+import app.chaiapp.feature.ask.PictureSheet
 import app.chaiapp.feature.ask.WaitScreen
 import app.chaiapp.feature.form.AnswerWords
 import app.chaiapp.feature.form.AskData
+import app.chaiapp.feature.form.DrawKinds
 import app.chaiapp.feature.form.Field
 import app.chaiapp.feature.form.FormActions
 import app.chaiapp.feature.form.FormAi
@@ -71,10 +73,13 @@ class AiShots : Shots() {
     fun helperAfter() = shoot("ai-after", on = few) { Helper(ui.copy(prefs = ui.prefs.copy(pay = AiPay.After))) }
 
     @Test
-    fun connectKey() = shoot("ai-key") { ConnectScreen(ConnectUi(), TextFieldState(), ConnectActions()) }
+    fun connectService() = shoot("ai-service") { ConnectScreen(ConnectUi(), TextFieldState(), ConnectActions()) }
 
     @Test
-    fun connectLong() = shootLong("ai-key") { ConnectScreen(ConnectUi(problem = KeyCheck.Wrong), TextFieldState("test-0123456789-abcdef"), ConnectActions()) }
+    fun connectKey() = shoot("ai-key") { ConnectScreen(ConnectUi(ConnectStep.Key), TextFieldState(), ConnectActions()) }
+
+    @Test
+    fun connectLong() = shootLong("ai-key") { ConnectScreen(ConnectUi(ConnectStep.Key, problem = KeyCheck.Wrong), TextFieldState("test-0123456789-abcdef"), ConnectActions()) }
 
     @Test
     fun connectMoney() = shoot("ai-money") { ConnectScreen(ConnectUi(ConnectStep.Money), TextFieldState(), ConnectActions()) }
@@ -126,6 +131,12 @@ class AiShots : Shots() {
     @Test
     fun gates() = AiGate.entries.filter { it != AiGate.Open }.forEach { gate ->
         shoot("sheet-gate-$gate", on = if (gate == AiGate.NoMoney) windows.keys else few) { Sheet { GateSheet(gate, ui.prefs.copy(balance = 940_000), {}, {}) } }
+    }
+
+    @Test
+    fun pictures() {
+        shoot("sheet-picture", on = few) { Sheet { PictureSheet(AskData(pack = shot)) {} } }
+        shoot("sheet-draw", on = few) { Sheet { DrawKinds(AskData()) { _, _ -> } } }
     }
 
     @Test

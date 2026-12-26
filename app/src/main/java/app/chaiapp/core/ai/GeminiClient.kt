@@ -23,7 +23,7 @@ class GeminiClient(private val base: String = BASE, private val now: () -> Long 
 
     override fun guess(request: CardRequest) = AiPrices.cardGuess(listOfNotNull(request.pack, request.tea).size, request.link.isNotEmpty(), now())
 
-    override fun guess(request: PictureRequest) = AiPrices.pictureGuess(listOfNotNull(request.pack, request.tea, request.any).size)
+    override fun guess(request: PictureRequest) = AiPrices.pictureGuess(listOfNotNull(request.pack, request.tea).size)
 
     override fun perTea(withPicture: Boolean) = AiPrices.cardGuess(1, false, now()) + if (withPicture) AiPrices.pictureGuess(1) else 0
 
@@ -166,7 +166,7 @@ class GeminiClient(private val base: String = BASE, private val now: () -> Long 
 
         fun pictureBody(request: PictureRequest): JSONObject = JSONObject()
             .put("model", PICTURE_MODEL)
-            .put("input", JSONArray(listOfNotNull(words(pictureInstruction(request)), request.pack?.let(::photo), request.tea?.let(::photo), request.any?.let(::photo))))
+            .put("input", JSONArray(listOfNotNull(words(pictureInstruction(request)), request.pack?.let(::photo), request.tea?.let(::photo))))
             .put("store", false)
             .put("response_format", JSONObject().put("type", "image").put("mime_type", "image/jpeg").put("aspect_ratio", "4:3").put("image_size", "1K"))
 

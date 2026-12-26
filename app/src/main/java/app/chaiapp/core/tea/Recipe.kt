@@ -17,8 +17,8 @@ val GRAMS_RANGE = 0.5..50.0
 fun vesselsFor(tea: Tea): List<Vessel> =
     Vessel.entries.filter { if (it.gongfu) tea.gongfu.isNotEmpty() else tea.western.isNotEmpty() }
 
-/** С какой посуды начать: по словам из «Лучшая посуда», иначе первая подходящая. */
-fun bestVessel(words: String, tea: Tea): Vessel {
+/** С какой посуды начать: по словам из «Лучшая посуда», иначе первая из подходящих [fit]. */
+fun bestVessel(words: String, fit: List<Vessel>): Vessel {
     val text = words.lowercase()
     val wanted = when {
         "исин" in text || "yixing" in text -> Vessel.Yixing
@@ -26,7 +26,6 @@ fun bestVessel(words: String, tea: Tea): Vessel {
         listOf("чайник", "кружк", "стакан", "стекл", "teapot", "mug", "glass", "cup").any { it in text } -> Vessel.Western
         else -> null
     }
-    val fit = vesselsFor(tea)
     return wanted?.takeIf { it in fit } ?: fit.firstOrNull() ?: Vessel.Gaiwan
 }
 

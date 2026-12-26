@@ -13,14 +13,16 @@ import app.chaiapp.core.ai.cardSchema
 import app.chaiapp.core.ai.pictureInstruction
 import app.chaiapp.core.data.AiPay
 import app.chaiapp.core.data.AiPrefs
+import app.chaiapp.core.data.PictureKind
 import app.chaiapp.core.tea.NumbersFrom
 import app.chaiapp.core.tea.TeaType
+import app.chaiapp.core.tea.hostOf
+import app.chaiapp.core.tea.linkIn
+import app.chaiapp.core.tea.linkOf
 import app.chaiapp.feature.form.AnswerWords
 import app.chaiapp.feature.form.AskData
 import app.chaiapp.feature.form.Field
 import app.chaiapp.feature.form.FormState
-import app.chaiapp.feature.form.hostOf
-import app.chaiapp.feature.form.linkOf
 import java.io.ByteArrayOutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -263,6 +265,34 @@ class AiTest {
         assertFalse("PACKAGE\n" in leaf)
         assertTrue("PACKAGE\n" in pictureInstruction(PictureRequest("Лун Цзин", TeaType.Green, byteArrayOf(1), null)))
         assertTrue("sage and moss" in leaf)
+        assertTrue("any package, box, bag" in leaf)
+        val words = pictureInstruction(PictureRequest("Лун Цзин", TeaType.Green, null, null))
+        assertTrue("No photo is attached" in words)
+        assertFalse("attached photo" in words)
+        assertFalse("PACKAGE\n" in words)
+    }
+
+    @Test
+    fun onlyTheAddressIsTakenFromSharedText() {
+        assertEquals("https://shop.example/shu?id=7", linkIn("Шу пуэр 2016\nhttps://shop.example/shu?id=7"))
+        assertEquals("https://shop.example/a", linkIn("Смотри (http://shop.example/a), дёшево"))
+        assertEquals("https://shop.example/a", linkIn("shop.example/a"))
+        listOf(null, "", "Лун Цзин", "12.50", "me@shop.example", "javascript:alert(1)", "http://localhost/a", "file:///data", "https://user:pass@shop.example").forEach {
+            assertNull("$it", linkIn(it))
+        }
+        assertEquals("shop.example", hostOf("https://www.Shop.Example/tea?x=1"))
+    }
+
+    @Test
+    fun pictureChoiceNeedsWhatItIsMadeFrom() {
+        assertEquals(PictureKind.Pack, AskData(pack = "a").shown)
+        assertEquals(PictureKind.Tea, AskData(leaf = "b").shown)
+        assertEquals(PictureKind.Ready, AskData().shown)
+        assertEquals("сам выбор не теряется", PictureKind.Pack, AskData().picture)
+        assertEquals(PictureKind.Tea, AskData(picture = PictureKind.Tea).shown)
+        // Черновик прежнего вида
+        val old = JSONObject(FormState(ask = AskData(waiting = true)).toJson()).apply { remove("picture"); put("draw", false) }
+        assertEquals(PictureKind.Ready, FormState.fromJson(old.toString())!!.ask.picture)
     }
 
     @Test

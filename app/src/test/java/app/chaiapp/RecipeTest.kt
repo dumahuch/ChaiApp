@@ -97,11 +97,11 @@ class RecipeTest {
 
     @Test
     fun vesselComesFromTheDescription() {
-        assertEquals(Vessel.Yixing, bestVessel("Исинский чайник", shu.tea))
-        assertEquals(Vessel.Western, bestVessel("стеклянный стакан", shu.tea))
+        assertEquals(Vessel.Yixing, bestVessel("Исинский чайник", vesselsFor(shu.tea)))
+        assertEquals(Vessel.Western, bestVessel("стеклянный стакан", vesselsFor(shu.tea)))
         val western = shu.tea.copy(gongfu = emptyList())
         assertEquals(listOf(Vessel.Western), vesselsFor(western))
-        assertEquals("способа для гайвани нет", Vessel.Western, bestVessel("гайвань", western))
+        assertEquals("способа для гайвани нет", Vessel.Western, bestVessel("гайвань", vesselsFor(western)))
     }
 
     @Test

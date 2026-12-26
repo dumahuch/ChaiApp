@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -28,6 +29,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -134,7 +136,18 @@ private fun ToadCard(count: Int) {
 fun LocalDate.weekdayText(locale: Locale): String =
     dayOfWeek.getDisplayName(TextStyle.SHORT_STANDALONE, locale).replaceFirstChar { it.titlecase(locale) }
 
-/** Семь дней следами чашек. Любой день открывает историю на нём. */
+/** Число дня. С крупным шрифтом не растёт, иначе числа слипнутся. Сегодня подчёркнуто. */
+@Composable
+fun DayNumber(day: LocalDate, isToday: Boolean, color: Color) = Text(
+    day.dayOfMonth.toString(),
+    style = ChaiType.day.copy(
+        textDecoration = if (isToday) TextDecoration.Underline else null,
+        fontWeight = if (isToday) ChaiType.strong.fontWeight else ChaiType.body.fontWeight,
+    ),
+    color = color,
+)
+
+/** Семь дней: число и след чашки вокруг него. Любой день открывает историю на нём. */
 @Composable
 private fun WeekCard(week: List<LocalDate>, days: Map<LocalDate, List<BrewFull>>, onHistory: (LocalDate?) -> Unit) {
     val locale = LocalResources.current.appLocale()
@@ -152,7 +165,10 @@ private fun WeekCard(week: List<LocalDate>, days: Map<LocalDate, List<BrewFull>>
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(day.weekdayText(locale), style = ChaiType.caption, color = ChaiColors.inkSoft, maxLines = 1)
-                    Stains(brews, 32.dp, DpOffset((-4).dp, (-3).dp), DpOffset(4.dp, 4.dp), Modifier.fillMaxWidth().height(44.dp))
+                    Box(Modifier.fillMaxWidth().height(ChaiSize.touch), contentAlignment = Alignment.Center) {
+                        Stains(brews, 38.dp, DpOffset((-2).dp, (-3).dp), DpOffset(2.dp, 3.dp), Modifier.fillMaxWidth())
+                        DayNumber(day, day == week.last(), if (brews.isEmpty()) ChaiColors.inkSoft else ChaiColors.ink)
+                    }
                 }
             }
         }

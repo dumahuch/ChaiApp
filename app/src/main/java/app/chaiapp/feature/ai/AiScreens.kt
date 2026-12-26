@@ -272,10 +272,10 @@ private fun PayPicks(current: AiPay?, onPick: (AiPay) -> Unit) {
 
 /* Подключение: один вопрос на экран */
 
-enum class ConnectStep { Key, Money }
+enum class ConnectStep { Service, Key, Money }
 
 data class ConnectUi(
-    val step: ConnectStep = ConnectStep.Key,
+    val step: ConnectStep = ConnectStep.Service,
     /** Меняют ключ у уже подключённого сервиса: шаг один. */
     val keyOnly: Boolean = false,
     val checking: Boolean = false,
@@ -288,6 +288,7 @@ data class ConnectUi(
 
 class ConnectActions(
     val onCancel: () -> Unit = {},
+    val onService: () -> Unit = {},
     val onPaste: () -> Unit = {},
     val onCheck: () -> Unit = {},
     val onPay: (AiPay) -> Unit = {},
@@ -303,7 +304,9 @@ class ConnectActions(
 fun ConnectScreen(ui: ConnectUi, key: TextFieldState, actions: ConnectActions) {
     val typing = WindowInsets.isImeVisible
     val dock: @Composable ColumnScope.() -> Unit = {
-        if (ui.step == ConnectStep.Key) {
+        if (ui.step == ConnectStep.Service) {
+            ChaiButton(stringResource(R.string.next), actions.onService, DockButtonWidth)
+        } else if (ui.step == ConnectStep.Key) {
             val text = if (ui.checking) R.string.ai_key_checking else if (ui.problem == KeyCheck.NoConnection) R.string.ai_key_again else R.string.ai_key_check
             ChaiButton(stringResource(text), actions.onCheck, DockButtonWidth, enabled = key.text.isNotBlank() && !ui.checking)
         } else {
@@ -331,7 +334,11 @@ fun ConnectScreen(ui: ConnectUi, key: TextFieldState, actions: ConnectActions) {
                     },
                     right = { ChaiButton(stringResource(R.string.cancel), actions.onCancel, kind = ChaiButtonKind.Text) },
                 )
-                if (ui.step == ConnectStep.Key) KeyStep(ui, key, actions) else MoneyStep(ui, actions)
+                when (ui.step) {
+                    ConnectStep.Service -> ServiceStep()
+                    ConnectStep.Key -> KeyStep(ui, key, actions)
+                    ConnectStep.Money -> MoneyStep(ui, actions)
+                }
             }
         }
     }
@@ -343,6 +350,13 @@ private fun StepTitle(title: Int, text: Int) {
         Text(stringResource(title), style = ChaiType.title, color = ChaiColors.ink, modifier = Modifier.semantics { heading() })
         Text(stringResource(text), style = ChaiType.body, color = ChaiColors.inkSoft)
     }
+}
+
+@Composable
+private fun ServiceStep() {
+    StepTitle(R.string.ai_service_title, R.string.ai_service_text)
+    ChaiCard(padding = RowsOnlyPadding) { PickRow(stringResource(R.string.ai_service), true, {}, stringResource(R.string.ai_service_note), first = true) }
+    Text(stringResource(R.string.ai_service_more), style = ChaiType.caption, color = ChaiColors.inkSoft, modifier = Modifier.padding(ChaiSpace.s1))
 }
 
 @Composable

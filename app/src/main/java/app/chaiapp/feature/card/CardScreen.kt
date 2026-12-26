@@ -60,6 +60,7 @@ import app.chaiapp.core.tea.WaterStage
 import app.chaiapp.core.tea.activeTweaks
 import app.chaiapp.core.tea.brewsLeft
 import app.chaiapp.core.tea.grams
+import app.chaiapp.core.tea.hostOf
 import app.chaiapp.core.tea.infusions
 import app.chaiapp.core.tea.isGongfu
 import app.chaiapp.core.tea.isLow
@@ -88,7 +89,7 @@ import app.chaiapp.core.ui.DockButtonWidth
 import app.chaiapp.core.ui.DockScreen
 import app.chaiapp.core.ui.InfusionRow
 import app.chaiapp.core.ui.JarPicture
-import app.chaiapp.core.ui.PickRow
+import app.chaiapp.core.ui.NumberSheet
 import app.chaiapp.core.ui.RowsOnlyPadding
 import app.chaiapp.core.ui.RowsPadding
 import app.chaiapp.core.ui.SectionLabel
@@ -97,6 +98,8 @@ import app.chaiapp.core.ui.SplitRow
 import app.chaiapp.core.ui.StepRow
 import app.chaiapp.core.ui.TeaPhoto
 import app.chaiapp.core.ui.TypeDot
+import app.chaiapp.core.ui.VesselPicture
+import app.chaiapp.core.ui.VesselSheet
 import app.chaiapp.core.ui.WideAlignment
 import app.chaiapp.core.ui.agoText
 import app.chaiapp.core.ui.gramsText
@@ -112,7 +115,6 @@ import app.chaiapp.core.ui.waterText
 import app.chaiapp.feature.diary.bestBrew
 import app.chaiapp.feature.diary.dayText
 import app.chaiapp.feature.diary.shortVesselText
-import app.chaiapp.feature.form.hostOf
 import java.io.File
 
 class CardActions(
@@ -149,6 +151,8 @@ fun CardScreen(
     addPack: Boolean = false,
     /** Чаепития этого чая из дневника. */
     brews: List<Brew> = emptyList(),
+    /** Прежние продавцы: их предложит шторка новой пачки. */
+    shops: List<String> = emptyList(),
 ) {
     val tea = full.tea
     val tint = tea.type.colors.tint
@@ -216,7 +220,7 @@ fun CardScreen(
     val close = { sheet = null }
     when (sheet) {
         CardSheet.Vessel -> ChaiSheet(close) {
-            VesselSheet(full) {
+            VesselSheet(vesselsFor(full.tea), full.tea.vessel) {
                 actions.onVessel(it)
                 close()
             }
@@ -234,7 +238,7 @@ fun CardScreen(
             }
         }
         CardSheet.Pack -> ChaiSheet(close) {
-            PackSheet(full.packs.lastOrNull(), currency) {
+            PackSheet(full.packs.lastOrNull(), currency, shops) {
                 actions.onPack(it)
                 close()
             }
@@ -273,7 +277,7 @@ private fun BrewCard(full: TeaFull, actions: CardActions, onVessel: () -> Unit, 
             ) { tea.taste.forEach { ChaiTag(it) } }
         }
         SectionLabel(stringResource(R.string.card_brewing))
-        ChaiRow(stringResource(R.string.vessel), value = stringResource(tea.vessel.label), first = true, onClick = onVessel)
+        ChaiRow(stringResource(R.string.vessel), value = stringResource(tea.vessel.label), first = true, picture = { VesselPicture(tea.vessel) }, onClick = onVessel)
         val volume = stringResource(R.string.millilitres, tea.volume)
         StepRow(
             stringResource(R.string.volume), volume,
@@ -495,20 +499,6 @@ private fun AboutCard(full: TeaFull, onSource: (String) -> Unit) {
             SectionLabel(stringResource(R.string.my_note), Modifier.padding(top = if (!hasRows) 0.dp else ChaiSpace.s3))
             Text(tea.note, style = ChaiType.body, color = ChaiColors.ink)
         }
-    }
-}
-
-@Composable
-fun VesselSheet(full: TeaFull, onPick: (Vessel) -> Unit) {
-    SheetTitle(stringResource(R.string.vessel_title))
-    vesselsFor(full.tea).forEachIndexed { index, vessel ->
-        PickRow(
-            stringResource(vessel.label),
-            vessel == full.tea.vessel,
-            { onPick(vessel) },
-            caption = stringResource(if (vessel.gongfu) R.string.vessel_gongfu_about else R.string.vessel_western_about),
-            first = index == 0,
-        )
     }
 }
 

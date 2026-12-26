@@ -50,7 +50,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.chaiapp.R
+import app.chaiapp.core.data.PictureKind
 import app.chaiapp.core.tea.TeaType
+import app.chaiapp.core.tea.Vessel
+import app.chaiapp.core.tea.hostOf
 import app.chaiapp.core.theme.ChaiColors
 import app.chaiapp.core.theme.ChaiShape
 import app.chaiapp.core.theme.ChaiSize
@@ -73,6 +76,7 @@ import app.chaiapp.core.ui.FieldPair
 import app.chaiapp.core.ui.Keys
 import app.chaiapp.core.ui.LocalPets
 import app.chaiapp.core.ui.MoreNote
+import app.chaiapp.core.ui.NumberSheet
 import app.chaiapp.core.ui.Pet
 import app.chaiapp.core.ui.PickRow
 import app.chaiapp.core.ui.RowsOnlyPadding
@@ -80,8 +84,11 @@ import app.chaiapp.core.ui.RowsPadding
 import app.chaiapp.core.ui.SheetTitle
 import app.chaiapp.core.ui.SplitRow
 import app.chaiapp.core.ui.StepRow
+import app.chaiapp.core.ui.SuggestChips
 import app.chaiapp.core.ui.TeaPhoto
 import app.chaiapp.core.ui.TypeDot
+import app.chaiapp.core.ui.VesselPicture
+import app.chaiapp.core.ui.VesselSheet
 import app.chaiapp.core.ui.about
 import app.chaiapp.core.ui.dashedFrame
 import app.chaiapp.core.ui.label
@@ -95,26 +102,41 @@ class FormActions(
     val onLeave: (Field) -> Unit = {},
     val onType: (TeaType) -> Unit = {},
     val onRinses: (Int) -> Unit = {},
+    val onVessel: (Vessel) -> Unit = {},
+    val onStepVolume: (Int) -> Unit = {},
+    val onVolume: (Int) -> Unit = {},
     val onCamera: () -> Unit = {},
     val onGallery: () -> Unit = {},
     val onRemovePhoto: () -> Unit = {},
     val onSave: () -> Unit = {},
     val onCancel: () -> Unit = {},
     val onRefill: () -> Unit = {},
-    /** Из какого снимка рисовать: с камеры или из галереи. */
-    val onDrawCamera: () -> Unit = {},
-    val onDrawGallery: () -> Unit = {},
+    /** Рисовать без нового снимка: из тех, по которым заполнена карточка, или по типу чая. */
+    val onDraw: (PictureKind) -> Unit = {},
+    /** Рисовать из нового снимка: с камеры или из галереи. */
+    val onDrawCamera: (PictureKind) -> Unit = {},
+    val onDrawGallery: (PictureKind) -> Unit = {},
     val onSource: (String) -> Unit = {},
 )
 
 /** Что умеет ИИ на этой форме. [connected]: подключён и включён. */
 data class FormAi(val connected: Boolean = false, val draws: Boolean = false, val drawing: Boolean = false)
 
-private enum class FormSheet { Type, Photo, Draw }
+private enum class FormSheet { Type, Photo, Draw, DrawPack, DrawTea, Vessel, Volume }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun FormScreen(form: FormState, currency: String, photo: (String) -> File, importing: Boolean, jumpTo: Field?, onJumped: () -> Unit, actions: FormActions, ai: FormAi = FormAi()) {
+fun FormScreen(
+    form: FormState,
+    currency: String,
+    photo: (String) -> File,
+    importing: Boolean,
+    jumpTo: Field?,
+    onJumped: () -> Unit,
+    actions: FormActions,
+    ai: FormAi = FormAi(),
+    shops: List<String> = emptyList(),
+) {
     var sheet by rememberSaveable { mutableStateOf<FormSheet?>(null) }
     val focus = remember { Field.entries.associateWith { FocusRequester() } }
     val keyboard = LocalFocusManager.current
@@ -133,6 +155,7 @@ fun FormScreen(form: FormState, currency: String, photo: (String) -> File, impor
         placeholder: String = "",
         keys: Keys = Keys.Text,
         lines: Int = 1,
+        note: String? = null,
     ) = ChaiField(
         label = label,
         value = form[field],
@@ -140,7 +163,7 @@ fun FormScreen(form: FormState, currency: String, photo: (String) -> File, impor
         modifier = modifier,
         placeholder = placeholder,
         ai = field in form.ai,
-        hint = if (field in form.none && form[field].isBlank()) stringResource(R.string.ai_not_found) else null,
+        hint = if (field in form.none && form[field].isBlank()) stringResource(R.string.ai_not_found) else note,
         error = form.errors[field]?.let { stringResource(it.text, *it.args.toTypedArray()) },
         keys = keys,
         lines = lines,
@@ -215,6 +238,28 @@ fun FormScreen(form: FormState, currency: String, photo: (String) -> File, impor
                         if (form.fromScheme) MoreNote(stringResource(R.string.scheme_note), stringResource(R.string.scheme_note_more))
                     },
                 ) {
+                    ChaiSelect(
+                        stringResource(R.string.vessel_plan),
+                        stringResource(form.shownVessel.label),
+                        stringResource(R.string.choose),
+                        onClick = {
+                            keyboard.clearFocus()
+                            sheet = FormSheet.Vessel
+                        },
+                        leading = { VesselPicture(form.shownVessel) },
+                    )
+                    val volume = stringResource(R.string.millilitres, form.volume)
+                    StepRow(
+                        stringResource(R.string.volume), volume,
+                        lessLabel = stringResource(R.string.volume_less), moreLabel = stringResource(R.string.volume_more),
+                        typeLabel = stringResource(R.string.type_number, stringResource(R.string.volume), volume),
+                        onLess = { actions.onStepVolume(-1) }, onMore = { actions.onStepVolume(1) },
+                        onType = {
+                            keyboard.clearFocus()
+                            sheet = FormSheet.Volume
+                        },
+                        first = true,
+                    )
                     FieldPair(
                         { field(Field.TempMin, stringResource(R.string.field_temp_min), it, keys = Keys.Whole) },
                         { field(Field.TempMax, stringResource(R.string.field_temp_max), it, keys = Keys.Whole) },
@@ -255,10 +300,16 @@ fun FormScreen(form: FormState, currency: String, photo: (String) -> File, impor
                 FormCard(stringResource(R.string.form_purchase)) {
                     FieldPair(
                         { field(Field.PackGrams, stringResource(R.string.field_pack), it, keys = Keys.Decimal) },
-                        { field(Field.Price, stringResource(R.string.price_field, currency), it, keys = Keys.Decimal) },
+                        { field(Field.Left, stringResource(R.string.field_left), it, keys = Keys.Decimal, note = if (form.stocked) null else stringResource(R.string.field_left_hint)) },
                     )
-                    if (form.isEdit) field(Field.Left, stringResource(R.string.field_left), keys = Keys.Decimal)
-                    field(Field.Shop, stringResource(R.string.shop))
+                    field(Field.Price, stringResource(R.string.price_field, currency), keys = Keys.Decimal)
+                    Column(verticalArrangement = Arrangement.spacedBy(ChaiSpace.s1)) {
+                        field(Field.Shop, stringResource(R.string.shop))
+                        SuggestChips(shops, form[Field.Shop]) {
+                            keyboard.clearFocus()
+                            actions.onValue(Field.Shop, it)
+                        }
+                    }
                 }
                 FormCard { field(Field.Note, stringResource(R.string.my_note), lines = 2) }
             }
@@ -285,17 +336,57 @@ fun FormScreen(form: FormState, currency: String, photo: (String) -> File, impor
             })
         }
         FormSheet.Draw -> ChaiSheet(close) {
-            SheetTitle(stringResource(R.string.redraw_title), stringResource(R.string.ai_draws_note))
+            DrawKinds(form.ask) { kind, fromPhoto ->
+                if (fromPhoto) {
+                    sheet = if (kind == PictureKind.Pack) FormSheet.DrawPack else FormSheet.DrawTea
+                } else {
+                    close()
+                    actions.onDraw(kind)
+                }
+            }
+        }
+        FormSheet.DrawPack, FormSheet.DrawTea -> ChaiSheet(close) {
+            val kind = if (sheet == FormSheet.DrawPack) PictureKind.Pack else PictureKind.Tea
+            SheetTitle(stringResource(if (kind == PictureKind.Pack) R.string.redraw_pack_note else R.string.redraw_tea_photo_note), stringResource(R.string.ai_draws_note))
             ActionRow(R.drawable.ic_camera, stringResource(R.string.photo_take), first = true, onClick = {
                 close()
-                actions.onDrawCamera()
+                actions.onDrawCamera(kind)
             })
             ActionRow(R.drawable.ic_picture, stringResource(R.string.photo_pick), onClick = {
                 close()
-                actions.onDrawGallery()
+                actions.onDrawGallery(kind)
             })
         }
+        FormSheet.Vessel -> ChaiSheet(close) {
+            VesselSheet(form.vessels, form.shownVessel) {
+                close()
+                actions.onVessel(it)
+            }
+        }
+        FormSheet.Volume -> ChaiSheet(close) {
+            NumberSheet(volume = true, form.volume.toString()) {
+                close()
+                actions.onVolume(it.toInt())
+            }
+        }
         null -> Unit
+    }
+}
+
+/** Что нарисовать. Снимки, по которым ИИ заполнил карточку, второй раз не просим. [onPick]: выбор и нужен ли новый снимок. */
+@Composable
+fun DrawKinds(ask: AskData, onPick: (PictureKind, Boolean) -> Unit) {
+    SheetTitle(stringResource(R.string.redraw_kind), stringResource(R.string.ai_draws_note))
+    val same = stringResource(R.string.redraw_same_photos)
+    ActionRow(
+        R.drawable.ic_picture, stringResource(R.string.picture_pack), { onPick(PictureKind.Pack, ask.pack == null) }, first = true,
+        caption = if (ask.pack != null) same else stringResource(R.string.redraw_pack_note),
+    )
+    if (ask.leaf != null) {
+        ActionRow(R.drawable.ic_leaf, stringResource(R.string.picture_tea), { onPick(PictureKind.Tea, false) }, caption = same)
+    } else {
+        ActionRow(R.drawable.ic_leaf, stringResource(R.string.redraw_tea_photo), { onPick(PictureKind.Tea, true) }, caption = stringResource(R.string.redraw_tea_photo_note))
+        ActionRow(R.drawable.ic_leaf, stringResource(R.string.redraw_tea_type), { onPick(PictureKind.Tea, false) }, caption = stringResource(R.string.redraw_tea_type_note))
     }
 }
 

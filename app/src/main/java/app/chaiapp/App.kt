@@ -5,6 +5,7 @@ import android.app.Activity
 import android.app.NotificationManager
 import android.content.Intent
 import android.content.res.Resources
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -52,6 +53,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.chaiapp.core.data.Brew
 import app.chaiapp.core.data.BrewFull
+import app.chaiapp.core.data.PictureKind
 import app.chaiapp.core.data.TeaFull
 import app.chaiapp.core.data.TeaRepository
 import app.chaiapp.core.data.TeaStatus
@@ -173,7 +175,7 @@ private fun NavHostController.toHome(tab: Tab) {
 
 /** [openTimer]: приложение открыли с уведомления таймера. */
 @Composable
-fun ChaiApp(openTimer: Boolean, onTimerOpened: () -> Unit) {
+fun ChaiApp(openTimer: Boolean, onTimerOpened: () -> Unit, shared: String? = null, onSharedOpened: () -> Unit = {}) {
     val nav = rememberNavController()
     val snack = remember { SnackController() }
     val brewing = brewing()
@@ -186,11 +188,12 @@ fun ChaiApp(openTimer: Boolean, onTimerOpened: () -> Unit) {
         }
     }
     BrewNotes(brewing, nav, snack)
-    FirstRun(nav, route, openTimer)
+    FirstRun(nav, route, openTimer || shared != null)
     val app = LocalContext.current.applicationContext as ChaiApplication
     // Пока настройки не прочитаны, питомцев нет: выключенные не должны мелькать при запуске
     val pets by remember { app.repository.prefs.map { it.pets } }.collectAsStateWithLifecycle(null)
     CompositionLocalProvider(LocalSnack provides snack, LocalPets provides (pets ?: false)) {
+        SharedLink(nav, shared, onSharedOpened)
         Box(Modifier.fillMaxSize()) {
             NavHost(
                 nav,
@@ -213,14 +216,14 @@ fun ChaiApp(openTimer: Boolean, onTimerOpened: () -> Unit) {
                 ) { TourRoute(nav, it.arguments?.getString("chapter"), first = it.arguments?.getString("first") != null) }
                 composable(
                     FORM,
-                    arguments = listOf(navArgument("tea") { nullable = true }, navArgument("draft") { nullable = true }),
+                    arguments = listOf(navArgument("tea") { nullable = true }, navArgument("draft") { nullable = true }, navArgument("link") { nullable = true }),
                 ) { FormRoute(nav) }
                 composable(AI, arguments = listOf(navArgument("topup") { nullable = true })) { AiRoute(nav, topUp = it.arguments?.getString("topup") != null) }
                 composable(
                     CONNECT,
-                    arguments = listOf(navArgument("only") { nullable = true }, navArgument("after") { nullable = true }),
-                ) { ConnectRoute(nav, toPhoto = it.arguments?.getString("after") == "photo") }
-                composable(ASK, arguments = listOf(navArgument("draft") { nullable = true })) { AskRoute(nav) }
+                    arguments = listOf(navArgument("only") { nullable = true }, navArgument("after") { nullable = true }, navArgument("link") { nullable = true }),
+                ) { ConnectRoute(nav, toPhoto = it.arguments?.getString("after") == "photo", link = it.arguments?.getString("link").orEmpty()) }
+                composable(ASK, arguments = listOf(navArgument("draft") { nullable = true }, navArgument("link") { nullable = true })) { AskRoute(nav) }
                 if (BuildConfig.DEBUG) {
                     composable(STAND) { StandRoute(nav) }
                     composable(PROBE) { ProbeScreen(onBack = { nav.close() }) }
@@ -229,6 +232,30 @@ fun ChaiApp(openTimer: Boolean, onTimerOpened: () -> Unit) {
             SnackHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = snackAbove(route)))
         }
     }
+}
+
+/** Страницей чая поделились из браузера: новый чай с этой ссылкой, а без ИИ обычная форма. */
+@Composable
+private fun SharedLink(nav: NavHostController, shared: String?, onOpened: () -> Unit) {
+    val app = LocalContext.current.applicationContext as ChaiApplication
+    val snack = LocalSnack.current
+    val resources = LocalResources.current
+    var gate by rememberSaveable { mutableStateOf<AiGate?>(null) }
+    var link by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(shared) {
+        if (shared == null) return@LaunchedEffect
+        // Пока приложение только открывается, идти ещё некуда
+        nav.currentBackStackEntryFlow.first()
+        if (shared.isEmpty()) {
+            snack.show(resources.getString(R.string.share_no_link))
+        } else {
+            link = shared
+            val now = app.ai.gate()
+            if (now == AiGate.Open) nav.navigate("ask?link=${Uri.encode(shared)}") else gate = now
+        }
+        onOpened()
+    }
+    GateHost(gate, nav, { gate = null }, onManual = { nav.open("form?link=${Uri.encode(link)}") }, toPhoto = true, link = link)
 }
 
 /** Сообщение не закрывает кнопки: на таймере и оценке их внизу две. */
@@ -615,6 +642,7 @@ private fun CardRoute(nav: NavHostController, addPack: Boolean, model: CardViewM
     val scope = rememberCoroutineScope()
     val now = rememberNow()
     var open by rememberSaveable { mutableStateOf<Long?>(null) }
+    val shops by model.shops.collectAsStateWithLifecycle()
     CardScreen(
         full, ui.currency, model::photo, now,
         CardActions(
@@ -659,6 +687,7 @@ private fun CardRoute(nav: NavHostController, addPack: Boolean, model: CardViewM
         clock = session?.takeIf { it.started && it.teaId == full.tea.id }?.let { { sessionText(it, brewing.clock::elapsed) } },
         addPack = addPack,
         brews = ui.brews,
+        shops = shops,
     )
     RecordSheet(ui.brews.firstOrNull { it.id == open }?.let { BrewFull(it, full.tea) }, now, fromTea = true, nav) { open = null }
 }
@@ -814,8 +843,8 @@ private fun FormRoute(nav: NavHostController, model: FormViewModel = viewModel(f
     val asked by model.ask.collectAsStateWithLifecycle()
     val drawing by model.drawing.collectAsStateWithLifecycle()
     // Один и тот же выбор снимка: поставить его как есть или нарисовать из него картинку
-    var toDraw by rememberSaveable { mutableStateOf(false) }
-    val pictures = rememberPictures { if (toDraw) model.redraw(it) else model.importPhoto(it) }
+    var toDraw by rememberSaveable { mutableStateOf<PictureKind?>(null) }
+    val pictures = rememberPictures { uri -> toDraw?.let { model.redraw(it, uri) } ?: model.importPhoto(uri) }
 
     LaunchedEffect(model.result) {
         when (val result = model.result) {
@@ -884,20 +913,24 @@ private fun FormRoute(nav: NavHostController, model: FormViewModel = viewModel(f
             onLeave = model::leave,
             onType = model::setType,
             onRinses = model::stepRinses,
+            onVessel = model::setVessel,
+            onStepVolume = model::stepVolume,
+            onVolume = model::setVolume,
             onCamera = {
-                toDraw = false
+                toDraw = null
                 pictures.camera(model.cameraTarget())
             },
             onGallery = {
-                toDraw = false
+                toDraw = null
                 pictures.gallery()
             },
+            onDraw = model::redraw,
             onDrawCamera = {
-                toDraw = true
+                toDraw = it
                 pictures.camera(model.cameraTarget())
             },
             onDrawGallery = {
-                toDraw = true
+                toDraw = it
                 pictures.gallery()
             },
             onRefill = model::refill,
@@ -907,6 +940,7 @@ private fun FormRoute(nav: NavHostController, model: FormViewModel = viewModel(f
             onCancel = leave,
         ),
         FormAi(connected = ai != null && ai.connected && ai.prefs.on, draws = ai?.prefs?.draw == true, drawing = drawing),
+        shops = model.shops,
     )
     GateHost(model.gate, nav, { model.gate = null }, onManual = {}, toPhoto = false, manual = R.string.not_now)
     if (leaving) {

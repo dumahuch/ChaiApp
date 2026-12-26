@@ -20,9 +20,9 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/** Подключение: ключ, потом деньги. Набранный ключ не сохраняется в состоянии экрана. */
+/** Подключение: чей ИИ, ключ, деньги. Набранный ключ не сохраняется в состоянии экрана. */
 class ConnectViewModel(private val repository: TeaRepository, private val desk: AiDesk, private val background: CoroutineScope, saved: SavedStateHandle) : ViewModel() {
-    var ui by mutableStateOf(ConnectUi(keyOnly = saved.get<String>("only") != null))
+    var ui by mutableStateOf(saved.get<String>("only").let { ConnectUi(if (it != null) ConnectStep.Key else ConnectStep.Service, keyOnly = it != null) })
         private set
     val key = TextFieldState()
 
@@ -39,6 +39,16 @@ class ConnectViewModel(private val repository: TeaRepository, private val desk: 
             // Ключ правят: прежний отказ к нему уже не относится
             snapshotFlow { key.text.toString() }.drop(1).collect { if (!ui.checking) ui = ui.copy(problem = null) }
         }
+    }
+
+    /** Сервис пока один, но человек должен увидеть, чей он и кому платить. */
+    fun serviceChosen() { ui = ui.copy(step = ConnectStep.Key) }
+
+    /** «Назад» с ключа ведёт к выбору сервиса. False: возвращаться некуда. */
+    fun back(): Boolean {
+        if (ui.keyOnly || ui.step != ConnectStep.Key || ui.checking) return false
+        ui = ui.copy(step = ConnectStep.Service, problem = null)
+        return true
     }
 
     /** [onSaved]: ключ в сейфе, из буфера обмена его пора убрать. */

@@ -7,6 +7,7 @@ import app.chaiapp.core.tea.clean
 import app.chaiapp.core.tea.consume
 import app.chaiapp.core.tea.grams
 import app.chaiapp.core.tea.gramsTweak
+import app.chaiapp.core.tea.hostOf
 import app.chaiapp.core.tea.left
 import app.chaiapp.core.tea.recipeSeconds
 import app.chaiapp.core.tea.seconds
@@ -15,6 +16,7 @@ import app.chaiapp.core.tea.volume
 import app.chaiapp.core.tea.withVolume
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 enum class SortOrder { Recent, Name, Rating }
@@ -73,6 +75,9 @@ class TeaRepository(private val db: ChaiDatabase, val photos: PhotoStore, privat
     val teas: Flow<List<TeaFull>> = dao.teas()
     val drafts: Flow<List<Draft>> = dao.drafts()
     val sort: Flow<SortOrder> = dao.setting(SORT).map { saved -> SortOrder.entries.firstOrNull { it.name == saved } ?: SortOrder.Recent }
+
+    /** Имена прежних продавцов, последние первыми, каждый один раз. */
+    val shops: Flow<List<String>> = dao.shops().map { list -> list.map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() } }.distinctUntilChanged()
     val currency: Flow<String> = dao.setting(CURRENCY).map { it ?: DEFAULT_CURRENCY }
 
     val prefs: Flow<Prefs> = dao.settings().map(Prefs::of).distinctUntilChanged()
@@ -95,6 +100,9 @@ class TeaRepository(private val db: ChaiDatabase, val photos: PhotoStore, privat
     suspend fun setAiOn(on: Boolean) = dao.putSetting(Setting(AiPrefs.ON, if (on) "1" else "0"))
 
     suspend fun setAiDraw(on: Boolean) = dao.putSetting(Setting(AiPrefs.DRAW, if (on) "1" else "0"))
+
+    /** Какую картинку выбрали в прошлый раз. */
+    suspend fun setAiPicture(kind: PictureKind) = dao.putSetting(Setting(AiPrefs.PICTURE, kind.name))
 
     suspend fun setAiKeyBad(bad: Boolean) = dao.putSetting(Setting(AiPrefs.KEY_BAD, if (bad) "1" else "0"))
 
@@ -171,6 +179,18 @@ class TeaRepository(private val db: ChaiDatabase, val photos: PhotoStore, privat
         draftId?.let { dao.deleteDraft(it) }
         savedId
     }
+
+    /** Сколько воды наливали в такую посуду в последний раз: с этого начинает новый чай. */
+    suspend fun usualVolumes(): Map<Vessel, Int> {
+        val recent = dao.teas().first().map { it.tea }.sortedByDescending { it.lastBrewAt ?: it.createdAt }
+        return Vessel.entries.mapNotNull { vessel -> recent.firstOrNull { it.vessel == vessel }?.let { vessel to it.volume } }.toMap()
+    }
+
+    /** Продавец с этого сайта, если отсюда уже покупали. */
+    suspend fun shopAt(host: String): String? = dao.teas().first()
+        .filter { full -> full.tea.sources.any { hostOf(it) == host } }
+        .mapNotNull { full -> full.packs.lastOrNull { it.shop.isNotBlank() } }
+        .maxByOrNull { it.id }?.shop
 
     suspend fun setVessel(id: Long, vessel: Vessel) = change(id) { dao.updateTea(it.tea.copy(vessel = vessel)) }
 

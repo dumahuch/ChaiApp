@@ -2,12 +2,13 @@ package app.chaiapp
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -16,11 +17,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.espresso.Espresso
+import androidx.test.platform.app.InstrumentationRegistry
 import app.chaiapp.core.ai.AiError
 import app.chaiapp.core.ai.AiResult
 import app.chaiapp.core.data.AiPay
-import app.chaiapp.feature.ai.AiDesk
 import app.chaiapp.core.tea.TeaType
+import app.chaiapp.feature.ai.AiDesk
 import app.chaiapp.feature.ai.AiKeeper
 import app.chaiapp.feature.form.Field
 import app.chaiapp.feature.form.FormState
@@ -98,7 +100,7 @@ class AiFlowTest {
         rule.onNodeWithText("Заполнить карточку").assertIsNotEnabled()
         field("Название, если на упаковке его нет").performScrollTo().performTextInput(name)
         Espresso.closeSoftKeyboard()
-        waitFor("В Gemini уйдёт только то, что выше. Место съёмки из фото убираем")
+        waitFor("Сервису ИИ уйдёт только то, что выше. Место съёмки из фото убираем")
         tap("Заполнить карточку")
     }
 
@@ -108,7 +110,14 @@ class AiFlowTest {
         tap("Сфотографировать")
         waitFor("Сначала подключим ИИ")
         tap("Подключить")
-        waitFor("Шаг 1 из 2")
+        waitFor("Шаг 1 из 3")
+        waitFor("Чей ИИ выберешь?")
+        tap("Дальше")
+        waitFor("Шаг 2 из 3")
+        Espresso.pressBack()
+        waitFor("Шаг 1 из 3")
+        tap("Дальше")
+        waitFor("Шаг 2 из 3")
         rule.onNodeWithText("Проверить ключ").assertIsNotEnabled()
 
         // Ключ не подошёл: он остаётся в поле, причина под ним
@@ -122,7 +131,7 @@ class AiFlowTest {
         assertTrue(clipboard.hasPrimaryClip())
         ai.keyError = null
         tap("Проверить ключ")
-        waitFor("Шаг 2 из 2")
+        waitFor("Шаг 3 из 3")
         assertFalse("ключ убран из буфера обмена", clipboard.hasPrimaryClip())
         rule.onNodeWithText("Готово").assertIsNotEnabled()
         field("Сколько сейчас на счёте, $").performScrollTo().performTextInput("4")
@@ -130,7 +139,7 @@ class AiFlowTest {
         tap("Готово")
 
         waitFor("ИИ подключён")
-        waitFor("Нарисовать картинку")
+        waitFor("Картинка")
         waitFor("≈ 4,00 $")
         field("Название, если на упаковке его нет").performScrollTo().performTextInput("Дянь Хун")
         Espresso.closeSoftKeyboard()
@@ -159,7 +168,7 @@ class AiFlowTest {
         tap("Повторить")
         waitFor("Вспоминаю, как его заваривают")
         ai.card.complete(AiResult.Failed(AiError.Slow, null))
-        waitFor("Gemini не ответил")
+        waitFor("ИИ не ответил")
         tap("Заполнить вручную")
         waitFor("Не хватает: типа, времени проливов")
         rule.onNode(hasText("Дянь Хун") and hasSetTextAction()).assertIsDisplayed()
@@ -171,14 +180,14 @@ class AiFlowTest {
         askByName("Дянь Хун")
         waitFor("Вспоминаю, как его заваривают")
         Espresso.pressBack()
-        waitFor("Отменено. Gemini мог успеть списать деньги, поэтому запрос посчитан")
+        waitFor("Отменено. Сервис мог успеть списать деньги, поэтому запрос посчитан")
         waitFor("Дянь Хун")
         Espresso.pressBack()
         waitFor("Осталось в черновиках")
         waitFor("Черновик, ещё не в коллекции")
         // Черновик открывает снова экран с фото, а не пустую форму
         tap("Дянь Хун")
-        waitFor("Нарисовать картинку")
+        waitFor("Картинка")
     }
 
     @Test
@@ -232,5 +241,61 @@ class AiFlowTest {
         rule.onNodeWithText("Сохранить").performClick()
         waitFor("Сохранено")
         waitFor("Мёд")
+    }
+
+    private fun share(link: String) = rule.runOnUiThread {
+        InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(rule.activity, Intent().putExtra(MainActivity.SHARED_LINK, link))
+    }
+
+    @Test
+    fun sharedPageOpensANewTeaWithItsLink() {
+        connected()
+        share("https://shop.example/tea?id=7&size=100")
+        waitFor("https://shop.example/tea?id=7&size=100")
+        waitFor("Готовая")
+        rule.onNodeWithText("Заполнить карточку").assertIsEnabled()
+
+        // Без снимка упаковки её предложить не из чего, а сам чай можно
+        rule.onNodeWithText("Картинка").performScrollTo().performClick()
+        waitFor("«С упаковкой» появится, когда снимешь упаковку")
+        tap("Только чай")
+        waitFor("Как обычно выглядит этот тип. Отдельный платный запрос")
+        tap("Заполнить карточку")
+        waitFor("Читаю страницу магазина")
+        ai.card.complete(AiResult.Ok(FakeAi.ANSWER, 12_000))
+        waitFor("Проверь, всё ли верно")
+        rule.waitUntil(10_000) { ai.pictures.get() == 1 }
+        assertNull(ai.lastPicture!!.pack)
+        // Сайт новый: приложение предлагает его адрес, но само не вписывает
+        waitFor("shop.example")
+        // Прокрутка до самой фишки ставит её под кнопку сохранения: берём строку ниже
+        field("Моя заметка").performScrollTo()
+        rule.onNodeWithText("shop.example").performClick()
+        rule.onNode(hasText("shop.example") and hasSetTextAction()).assertIsDisplayed()
+    }
+
+    @Test
+    fun sharedPageWithoutAiGoesToTheUsualForm() {
+        share("https://shop.example/tea")
+        waitFor("Сначала подключим ИИ")
+        tap("Заполнить вручную")
+        waitFor("Не хватает: названия, типа, времени проливов")
+        share("")
+        waitFor("В том, чем поделились, нет ссылки на сайт")
+    }
+
+    @Test
+    fun linkIsPastedInOneTap() {
+        connected()
+        val clipboard = rule.activity.getSystemService(ClipboardManager::class.java)
+        clipboard.setPrimaryClip(ClipData.newPlainText("text", "просто слова"))
+        tap("Добавить чай")
+        tap("Сфотографировать")
+        waitFor("Вставить ссылку")
+        rule.onNodeWithText("Вставить ссылку").performScrollTo().performClick()
+        waitFor("В скопированном нет ссылки")
+        clipboard.setPrimaryClip(ClipData.newPlainText("text", "Шу пуэр http://shop.example/shu, скидка"))
+        rule.onNodeWithText("Вставить ссылку").performScrollTo().performClick()
+        waitFor("https://shop.example/shu")
     }
 }

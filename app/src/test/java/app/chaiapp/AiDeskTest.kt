@@ -14,6 +14,7 @@ import app.chaiapp.core.ai.TeaAnswer
 import app.chaiapp.core.data.AiPay
 import app.chaiapp.core.data.ChaiDatabase
 import app.chaiapp.core.data.PhotoStore
+import app.chaiapp.core.data.PictureKind
 import app.chaiapp.core.data.TeaRepository
 import app.chaiapp.core.secure.KeyVault
 import app.chaiapp.core.tea.NumbersFrom
@@ -71,12 +72,15 @@ class FakeAi : AiService {
     override fun perTea(withPicture: Boolean) = 70_000L
 
     override suspend fun card(key: String, request: CardRequest): AiResult<TeaAnswer> {
-        cards.incrementAndGet()
         lastCard = request
+        cards.incrementAndGet()
         return card.await()
     }
 
+    @Volatile var lastPicture: PictureRequest? = null
+
     override suspend fun picture(key: String, request: PictureRequest): AiResult<ByteArray> {
+        lastPicture = request
         pictures.incrementAndGet()
         return picture.await()
     }
@@ -229,6 +233,30 @@ class AiDeskTest {
         state(AiTarget.Draft(id)) { it is AskState.Done }
         until("конец") { held.get() == 0 }
         assertEquals(0, ai.pictures.get())
+    }
+
+    @Test
+    fun uglyPackageIsReadButNotDrawn() = runBlocking<Unit> {
+        val shot = photos.store(FakeAi.jpeg())
+        val ask = AskData(waiting = true, pack = shot, picture = PictureKind.Tea)
+        val id = repository.saveDraft(null, FormState(ask = ask).toJson())
+        desk.fill(id)
+        until("запрос ушёл") { ai.cards.get() == 1 }
+        assertNotNull("упаковка ушла за сведениями", ai.lastCard!!.pack)
+        ai.card.complete(AiResult.Ok(FakeAi.ANSWER, 12_000))
+        until("картинка заказана") { ai.pictures.get() == 1 }
+        assertNull(ai.lastPicture!!.pack)
+        assertNull(ai.lastPicture!!.tea)
+    }
+
+    @Test
+    fun readyPictureCostsNothing() = runBlocking<Unit> {
+        val id = repository.saveDraft(null, FormState(ask = AskData(waiting = true, pack = photos.store(FakeAi.jpeg()), picture = PictureKind.Ready)).toJson())
+        desk.fill(id)
+        ai.card.complete(AiResult.Ok(FakeAi.ANSWER, 12_000))
+        until("служба отпущена") { held.get() == 0 }
+        assertEquals(0, ai.pictures.get())
+        assertEquals(3_988_000L, money().balance)
     }
 
     @Test

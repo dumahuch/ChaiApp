@@ -7,6 +7,7 @@ import app.chaiapp.core.ai.CardRequest
 import app.chaiapp.core.ai.PictureRequest
 import app.chaiapp.core.ai.TeaAnswer
 import app.chaiapp.core.data.AiPrefs
+import app.chaiapp.core.data.PictureKind
 import app.chaiapp.core.data.TeaRepository
 import app.chaiapp.core.secure.KeyVault
 import app.chaiapp.core.secure.cleanApiKey
@@ -158,8 +159,9 @@ class AiDesk(
             val filled = form.answered(answer, words())
             if (repository.changeDraft(draftId) { filled.toJson() }) {
                 finish(target, AskState.Done(answer))
-                if (form.ask.draw && form.ask.hasPhoto) {
-                    val picture = PictureRequest(filled[Field.Name], filled.type ?: TeaType.Other, request.pack, request.tea)
+                val kind = form.ask.shown
+                if (kind != PictureKind.Ready) {
+                    val picture = PictureRequest(filled[Field.Name], filled.type ?: TeaType.Other, request.pack.takeIf { kind == PictureKind.Pack }, request.tea)
                     draw(target, picture, filled.photo)
                 }
             } else {
@@ -229,11 +231,11 @@ class AiDesk(
 
     /* Картинка */
 
-    /** Нарисовать картинку для готовой карточки из снимка [photo]. */
-    suspend fun redraw(target: AiTarget, photo: String, name: String, type: TeaType, before: String?): AiGate = gateLock.withLock {
+    /** Нарисовать картинку для готовой карточки. [pack] и [tea]: имена снимков, без обоих чай рисуется по типу. */
+    suspend fun redraw(target: AiTarget, pack: String?, tea: String?, name: String, type: TeaType, before: String?): AiGate = gateLock.withLock {
         if (target in drawingTargets.value) return AiGate.Open
         val gate = gate()
-        if (gate == AiGate.Open) draw(target, PictureRequest(name, type, null, null, repository.photos.read(photo)), before)
+        if (gate == AiGate.Open) draw(target, PictureRequest(name, type, repository.photos.read(pack), repository.photos.read(tea)), before)
         gate
     }
 
