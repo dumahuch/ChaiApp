@@ -159,6 +159,35 @@ class RecipeTest {
     }
 
     @Test
+    fun typeKeepsWhatWasTypedByHand() {
+        val own = FormState().with(Field.TempMin, "80").withType(TeaType.Red, format)
+        assertEquals("80", own[Field.TempMin])
+        assertEquals("95", own[Field.TempMax])
+        assertEquals("10, 10, 15, 20, 30, 40, 60", own[Field.Gongfu])
+        assertFalse("есть своё число, пометки про средние нет", own.fromScheme)
+        val other = own.withType(TeaType.Green, format)
+        assertEquals("80", other[Field.TempMin])
+        assertEquals("остальное от нового типа", TeaType.Green.scheme.gongfu.joinToString(", "), other[Field.Gongfu])
+        assertEquals("стёрто своё: снова средняя", "75", other.with(Field.TempMin, "").withType(TeaType.Green, format)[Field.TempMin])
+
+        val rinsed = FormState().withRinses(2).withType(TeaType.Green, format)
+        assertEquals(2, rinsed.rinses)
+        assertEquals("5", rinsed[Field.RinseSec])
+        assertTrue("промывки не делают числа своими", rinsed.fromScheme)
+
+        val crossed = FormState().with(Field.TempMin, "98").withType(TeaType.Green, format)
+        assertTrue("своя нижняя выше средней верхней", Field.TempMin in crossed.errors)
+    }
+
+    @Test
+    fun draftRemembersWhatWasTyped() {
+        val form = FormState().with(Field.TempMin, "80").withRinses(2).withType(TeaType.Red, format)
+        assertEquals(form, FormState.fromJson(form.toJson()))
+        val old = org.json.JSONObject(form.toJson()).apply { remove("own"); remove("ownRinses") }
+        assertEquals("80", FormState.fromJson(old.toString())!!.withType(TeaType.Green, format)[Field.TempMin])
+    }
+
+    @Test
     fun formSaysWhatIsMissingOrWrong() {
         assertEquals(listOf(Missing.Name, Missing.Type, Missing.Infusions), FormState().missing)
         val good = FormState().with(Field.Name, "Дянь Хун").withType(TeaType.Red, format)

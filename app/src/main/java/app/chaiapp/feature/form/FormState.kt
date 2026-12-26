@@ -15,6 +15,7 @@ import app.chaiapp.core.tea.packTotal
 import app.chaiapp.core.tea.parseNumber
 import app.chaiapp.core.tea.parseSeconds
 import app.chaiapp.core.tea.vesselsFor
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Поля формы. [max]: сколько знаков можно ввести. */
@@ -43,6 +44,10 @@ data class FormState(
     val touched: Boolean = false,
     /** Время, вода и вес стоят обычные для типа: сменится тип, сменятся и они. */
     val fromScheme: Boolean = false,
+    /** Поля схемы, вписанные самим: тип их не заменяет. */
+    val own: Set<Field> = emptySet(),
+    /** Число промывок выбрано самим. */
+    val ownRinses: Boolean = false,
 ) {
     val isEdit: Boolean get() = teaId != null
 
@@ -61,6 +66,11 @@ data class FormState(
         errors = errors - field,
         touched = true,
         fromScheme = fromScheme && field !in SCHEME_FIELDS,
+        own = when {
+            field !in SCHEME_FIELDS -> own
+            value.isBlank() -> own - field
+            else -> own + field
+        },
     )
 
     /** Проверка после ухода из поля. Границы температуры зависят друг от друга, поэтому проверяются вместе. */
@@ -77,14 +87,15 @@ data class FormState(
         // Поля промывки спрятаны, и ошибка в них не должна молча держать кнопку
         errors = if (count > 0) errors else errors - Field.RinseSec - Field.Rest,
         touched = true,
+        ownRinses = true,
     )
 
-    /** Тип подставляет обычную схему, но своё время не затирает. */
+    /** Тип подставляет обычную схему. Вписанное самим не заменяет, а при своих проливах не меняет ничего. */
     fun withType(next: TeaType, format: (Double) -> String): FormState {
         val typed = copy(type = next, touched = true)
-        val free = get(Field.Gongfu).isBlank() && get(Field.Western).isBlank()
-        if (isEdit || !(free || fromScheme)) return typed
+        if (isEdit || Field.Gongfu in own || Field.Western in own) return typed
         val s = next.scheme
+        val count = if (ownRinses) rinses else s.rinses
         val filled = mapOf(
             Field.TempMin to s.tempMin.toString(),
             Field.TempMax to s.tempMax.toString(),
@@ -94,8 +105,16 @@ data class FormState(
             Field.Western to s.western.joinToString(", "),
             Field.GongfuRatio to format(s.gongfuRatio),
             Field.WesternRatio to format(s.westernRatio),
+            // Свои промывки у типа без них: секунды промывки не стираем
+        ).filter { (field, text) -> field !in own && !(field == Field.RinseSec && text.isEmpty() && count > 0) }
+        val result = typed.copy(
+            rinses = count,
+            values = values + filled,
+            errors = errors - filled.keys,
+            fromScheme = own.isEmpty() && s.gongfu.isNotEmpty(),
         )
-        return typed.copy(rinses = s.rinses, values = values + filled, errors = errors - filled.keys, fromScheme = s.gongfu.isNotEmpty())
+        // Своя граница рядом с подставленной может ей противоречить: сказать сразу
+        return if (Field.TempMin in own || Field.TempMax in own) result.checked(Field.TempMin) else result
     }
 
     private fun check(field: Field): FieldError? {
@@ -155,6 +174,8 @@ data class FormState(
         photo?.let { put("photo", it) }
         put("touched", touched)
         put("fromScheme", fromScheme)
+        put("own", JSONArray(own.map { it.name }))
+        put("ownRinses", ownRinses)
         put("values", JSONObject().apply { values.forEach { (field, text) -> put(field.name, text) } })
     }.toString()
 
@@ -266,6 +287,10 @@ data class FormState(
                 values = Field.entries.filter { values.has(it.name) }.associateWith { values.getString(it.name) },
                 touched = json.getBoolean("touched"),
                 fromScheme = json.getBoolean("fromScheme"),
+                // В черновике прежнего вида списка нет: раз числа не из таблицы, считаем их своими
+                own = json.optJSONArray("own")?.let { list -> SCHEME_FIELDS.filter { field -> (0 until list.length()).any { list.getString(it) == field.name } }.toSet() }
+                    ?: if (json.getBoolean("fromScheme")) emptySet() else SCHEME_FIELDS.filter { values.optString(it.name).isNotBlank() }.toSet(),
+                ownRinses = json.optBoolean("ownRinses"),
             )
         }.getOrNull()
     }
