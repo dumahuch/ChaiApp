@@ -61,6 +61,7 @@ import app.chaiapp.core.ui.DockScreen
 import app.chaiapp.core.ui.FieldLabel
 import app.chaiapp.core.ui.FieldPair
 import app.chaiapp.core.ui.Keys
+import app.chaiapp.core.ui.MoreNote
 import app.chaiapp.core.ui.PickRow
 import app.chaiapp.core.ui.SheetTitle
 import app.chaiapp.core.ui.SplitRow
@@ -167,11 +168,16 @@ fun FormScreen(form: FormState, currency: String, photo: (String) -> File, impor
                             sheet = FormSheet.Type
                         },
                         modifier = Modifier.tourAnchor("form-type", 14.dp),
-                        hint = if (form.fromScheme) stringResource(R.string.field_type_filled) else null,
                         leading = form.type?.let { type -> { TypeDot(type) } },
                     )
                 }
-                FormCard(stringResource(R.string.form_brewing)) {
+                FormCard(
+                    stringResource(R.string.form_brewing),
+                    note = {
+                        // Пока числа из таблицы типа. Вписано своё: пометка не нужна
+                        if (form.fromScheme) MoreNote(stringResource(R.string.scheme_note), stringResource(R.string.scheme_note_more))
+                    },
+                ) {
                     FieldPair(
                         { field(Field.TempMin, stringResource(R.string.field_temp_min), it, keys = Keys.Whole) },
                         { field(Field.TempMax, stringResource(R.string.field_temp_max), it, keys = Keys.Whole) },
@@ -246,9 +252,14 @@ fun FormScreen(form: FormState, currency: String, photo: (String) -> File, impor
 }
 
 @Composable
-private fun FormCard(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
+private fun FormCard(title: String? = null, note: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     ChaiCard(gap = ChaiSpace.s4) {
-        if (title != null) Text(title, style = ChaiType.card, color = ChaiColors.ink, modifier = Modifier.semantics { heading() })
+        if (title != null) {
+            Column {
+                Text(title, style = ChaiType.card, color = ChaiColors.ink, modifier = Modifier.semantics { heading() })
+                note()
+            }
+        }
         content()
     }
 }

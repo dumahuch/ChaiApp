@@ -275,6 +275,18 @@ class FlowTest {
     }
 
     @Test
+    fun averagesNoteOpensAndLeavesWithOwnNumbers() {
+        startForm("Средние")
+        val more = "У сортов бывают свои: сверься с производителем или подбери по вкусу."
+        rule.onNodeWithText(more).assertDoesNotExist()
+        rule.onNodeWithText("Средние для этого типа").performScrollTo().performClick()
+        waitFor(more)
+        field("Вода от, °C").performScrollTo().performTextReplacement("80")
+        waitGone("Средние для этого типа")
+        waitGone(more)
+    }
+
+    @Test
     fun mistakeIsShownAtItsField() {
         startForm("Ошибка")
         val gongfu = field("Гунфу-метод, проливы в секундах")

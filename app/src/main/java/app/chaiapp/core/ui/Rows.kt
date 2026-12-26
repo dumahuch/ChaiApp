@@ -18,10 +18,15 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -29,7 +34,9 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
@@ -111,6 +118,32 @@ fun ChaiRow(
             }
         },
     )
+}
+
+/** Короткая пометка со значком. Касание раскрывает пояснение тут же, ничего не заслоняя. */
+@Composable
+fun MoreNote(title: String, more: String, modifier: Modifier = Modifier) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .semantics { if (open) collapse { open = false; true } else expand { open = true; true } }
+                .clickable(role = Role.Button) { open = !open }
+                .heightIn(min = ChaiSize.touch),
+            horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s2),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = ChaiType.caption, color = ChaiColors.inkSoft, modifier = Modifier.weight(1f, fill = false))
+            Icon(
+                painterResource(if (open) R.drawable.ic_down else R.drawable.ic_info),
+                null,
+                Modifier.size(20.dp).rotate(if (open) 180f else 0f),
+                tint = ChaiColors.inkSoft,
+            )
+        }
+        if (open) Text(more, style = ChaiType.caption, color = ChaiColors.inkSoft)
+    }
 }
 
 /** Строка с переключателем: нажимается вся. */

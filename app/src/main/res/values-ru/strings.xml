@@ -211,7 +211,8 @@
     <string name="field_name">Название</string>
     <string name="field_name_example">Например, Дянь Хун</string>
     <string name="field_type">Тип</string>
-    <string name="field_type_filled">Время, вода и вес подставлены обычные для типа</string>
+    <string name="scheme_note">Средние для этого типа</string>
+    <string name="scheme_note_more">У сортов бывают свои: сверься с производителем или подбери по вкусу.</string>
     <string name="field_temp_min">Вода от, °C</string>
     <string name="field_temp_max">до, °C</string>
     <string name="field_rinses">Промывок</string>

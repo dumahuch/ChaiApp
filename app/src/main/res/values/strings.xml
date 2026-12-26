@@ -211,7 +211,8 @@
     <string name="field_name">Name</string>
     <string name="field_name_example">For example, Dian Hong</string>
     <string name="field_type">Type</string>
-    <string name="field_type_filled">Usual time, water and weight for this type are filled in</string>
+    <string name="scheme_note">Typical for this type</string>
+    <string name="scheme_note_more">Your tea may differ: check the seller’s advice or trust your taste.</string>
     <string name="field_temp_min">Water from, °C</string>
     <string name="field_temp_max">to, °C</string>
     <string name="field_rinses">Rinses</string>
