@@ -195,49 +195,78 @@ try {
     }
 
     # 5. Moving to a new phone: Android's own test of device-to-device transfer
-    # (developer.android.com/identity/data/testingbackup). The diary and photos must come back, secrets must not
+    # (developer.android.com/identity/data/testingbackup). The diary and photos must come back, secrets must not.
+    # Google's transport goes first; if nothing comes back through it, Android's local one checks the same rules
     function Files([string]$folder) { @(A shell run-as $package ls $folder 2>$null) | ForEach-Object { "$_".Trim() } }
-    try {
+    function Came-Back { @(Files 'databases') -contains 'chai.db' }
+    $google = 'com.google.android.gms/.backup.migrate.service.D2dTransport'
+    $cloud = 'com.google.android.gms/.backup.BackupTransportService'
+    $local = 'com.android.localtransport/.LocalTransport'
+    $moveLog = Join-Path $out 'transfer-log.txt'
+    function Keep($lines) { Add-Content -Path $moveLog -Value (@($lines) -join "`n") -Encoding UTF8 }
+
+    # Copy the app, remove it, install it again. Returns how the diary came back: 'by itself', 'by command',
+    # 'no' when it did not, 'no copy' when the emulator made none
+    function Move-Phone([string]$transport) {
+        Keep "===== $transport"
         Open-App 'en-US'
         A shell input keyevent 3 | Out-Null
         A shell run-as $package mkdir -p files/photos no_backup | Out-Null
         A shell run-as $package touch files/photos/move-mark.jpg files/move-other.txt no_backup/move-secret | Out-Null
+        Keep (A shell bmgr transport $transport)
+        Keep (A shell bmgr init $transport)
+        $sent = @(A shell bmgr backupnow $package) -join "`n"
+        Keep $sent
+        if ($sent -notmatch "Package $([regex]::Escape($package)) with result: Success") { return 'no copy' }
+        A shell pm uninstall --user 0 $package | Out-Null
+        if ($transport -eq $google) { Keep (A shell bmgr transport $cloud) }
+        Keep (A install -t $apk)
+        foreach ($wait in 1..6) {
+            Start-Sleep -Seconds 5
+            if (Came-Back) { return 'by itself' }
+        }
+        # Android did not restore at install: ask for it, as the phone setup would
+        Keep (A shell bmgr transport $transport)
+        $sets = @(A shell bmgr list sets)
+        Keep $sets
+        $token = $sets | ForEach-Object { if ("$_" -match '^\s*([0-9a-fA-F]+)\s*:') { $matches[1] } } | Select-Object -First 1
+        if ($token) {
+            Keep (A shell bmgr restore $token $package)
+            Start-Sleep -Seconds 10
+            if (Came-Back) { return 'by command' }
+        }
+        return 'no'
+    }
 
+    try {
         A shell bmgr enable true | Out-Null
         A shell settings put secure backup_enable_d2d_test_mode 1 | Out-Null
-        $google = 'com.google.android.gms/.backup.migrate.service.D2dTransport'
+        A logcat -G 8M | Out-Null
         $transports = @(A shell bmgr list transports)
-        $isGoogle = [bool]($transports -match [regex]::Escape($google))
-        if ($isGoogle) { $transport = $google }
-        else {
-            $transport = 'com.android.localtransport/.LocalTransport'
+        Keep $transports
+        $ways = @()
+        if ($transports -match [regex]::Escape($google)) { $ways += $google }
+        if ($transports -match [regex]::Escape($local)) {
             A shell settings put secure backup_local_transport_parameters 'is_device_transfer=true' | Out-Null
+            $ways += $local
         }
-        Note "Transfer test through: $transport"
-        A shell bmgr transport $transport | Out-Null
-        A shell bmgr init $transport | Out-Null
-        $sent = @(A shell bmgr backupnow $package) -join "`n"
-        if ($sent -notmatch "Package $([regex]::Escape($package)) with result: Success") {
-            Note "Transfer: NOT TESTED, the emulator did not make the copy:`n$sent"
-        } else {
-            A shell pm uninstall --user 0 $package | Out-Null
-            if ($isGoogle) { A shell bmgr transport com.google.android.gms/.backup.BackupTransportService | Out-Null }
-            A install -t $apk | Out-Null
-            Start-Sleep -Seconds 20
-            $base = @(Files 'databases')
-            if ($base -contains 'chai.db') {
-                Note 'Transfer, diary: came back'
-                if (@(Files 'files/photos') -contains 'move-mark.jpg') { Note 'Transfer, photos: came back' } else { Note 'Transfer, photos: LOST' }
-                if (@(Files 'no_backup') -contains 'move-secret') { Note 'Transfer, AI key folder: COPIED, MUST NOT BE' } else { Note 'Transfer, AI key folder: stayed behind' }
-                if (@(Files 'files') -contains 'move-other.txt') { Note 'Transfer, other files: COPIED, MUST NOT BE' } else { Note 'Transfer, other files: stayed behind' }
-            } else {
-                Note 'Transfer: NOTHING CAME BACK'
-            }
-            A shell pm grant $package android.permission.POST_NOTIFICATIONS | Out-Null
-            Open-App 'ru-RU'; Shot 'transfer-shelf'
-            $now = @(Launchers) -join ', '
-            Note "Icon on the new phone: $now"
+        if ($ways.Count -eq 0) { Note 'Transfer: NOT TESTED, the emulator has no transport for it' }
+        foreach ($transport in $ways) {
+            $name = if ($transport -eq $google) { 'Google' } else { 'Android local' }
+            $how = Move-Phone $transport
+            Keep (A logcat -d | Select-String -Pattern 'Backup|Restore|restore|LocalTransport|D2d|chaiapp')
+            if ($how -eq 'no copy') { Note "Transfer ($name): NOT TESTED, no copy was made"; continue }
+            if ($how -eq 'no') { Note "Transfer ($name): NOTHING CAME BACK"; continue }
+            Note "Transfer ($name), diary: came back $how"
+            if (@(Files 'files/photos') -contains 'move-mark.jpg') { Note 'Transfer, photos: came back' } else { Note 'Transfer, photos: LOST' }
+            if (@(Files 'no_backup') -contains 'move-secret') { Note 'Transfer, AI key folder: COPIED, MUST NOT BE' } else { Note 'Transfer, AI key folder: stayed behind' }
+            if (@(Files 'files') -contains 'move-other.txt') { Note 'Transfer, other files: COPIED, MUST NOT BE' } else { Note 'Transfer, other files: stayed behind' }
+            break
         }
+        A shell pm grant $package android.permission.POST_NOTIFICATIONS | Out-Null
+        Open-App 'ru-RU'; Shot 'transfer-shelf'
+        $now = @(Launchers) -join ', '
+        Note "Icon on the new phone: $now"
     }
     catch {
         Note "Transfer check: ERROR: $($_.Exception.Message)"
