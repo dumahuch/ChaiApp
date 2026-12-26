@@ -6,6 +6,7 @@ app/build/
 *.iml
 local.properties
 results/
+/ChaiApp-keys/
 *.jks
 *.keystore
 keystore.properties

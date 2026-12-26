@@ -1,5 +1,5 @@
 # Release build signed with the owner's own key. ASCII only: Windows PowerShell 5.
-# The key lives OUTSIDE the project folder and is never read by anything else.
+# The key lives in ChaiApp-keys inside the project folder. It is in .gitignore: never commit it.
 # Messages in Russian are in release-text.txt (UTF-8), one "name=text" per line.
 . (Join-Path $PSScriptRoot 'common.ps1')
 Set-Location $Root
@@ -25,7 +25,7 @@ $tools = Get-ChildItem (Join-Path $sdk 'build-tools') -Directory |
 if (-not $tools) { Halt 'no_tools' }
 $apksigner = Join-Path $tools.FullName 'apksigner.bat'
 
-$keys = Join-Path (Split-Path -Parent $Root) 'ChaiApp-keys'
+$keys = Join-Path $Root 'ChaiApp-keys'
 $key = Join-Path $keys 'release.keystore'
 # The fingerprint of the first release is public and stays in the project
 $known = Join-Path $PSScriptRoot 'release-cert.txt'
