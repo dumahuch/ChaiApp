@@ -615,4 +615,17 @@
         <item quantity="many">%d глав</item>
         <item quantity="other">%d главы</item>
     </plurals>
+    <string name="icon_cat">Сяо Цзюй</string>
+    <string name="icon_monkey">Лэлэ</string>
+    <string name="icon_turtle">Маньмань</string>
+    <string name="icon_toad">Цзиньцзинь</string>
+    <string name="icon_elephant">Аньань</string>
+    <string name="icon_rabbit">Туаньтуань</string>
+    <string name="icon_rooster">Минмин</string>
+    <string name="icon_piglet">Панпан</string>
+    <string name="icon_title">Значок приложения</string>
+    <string name="icon_note">Телефон может закрыть приложение и переставить ярлык</string>
+    <string name="icon_set">Поставить</string>
+    <string name="tour_icon">Выбери, кто встречает</string>
+    <string name="tour_icon_text">На значок можно поставить любого чайного питомца.</string>
 </resources>

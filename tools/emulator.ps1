@@ -168,6 +168,80 @@ try {
         Shot 'backup-error'
     }
 
+    # 4. Another app icon: the home screen must get exactly one, the chosen one
+    function Launchers {
+        @(A shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $package) |
+            ForEach-Object { "$_".Trim() } | Where-Object { $_ -like "$package/*" }
+    }
+    try {
+        Open-App 'en-US'
+        Tap-Text 'Diary'; Tap-Text 'Settings'; Tap-Text 'App icon'; Shot 'icon-sheet'
+        Tap-Text 'Lele'; Tap-Text 'Use this one'; Start-Sleep -Seconds 4
+        $now = @(Launchers) -join ', '
+        if ($now -eq "$package/app.chaiapp.IconMonkey") { Note 'Icon: changed to the monkey' } else { Note "Icon: WRONG, launchers: $now" }
+        $focus = "$(A shell dumpsys window | Select-String -Pattern 'mCurrentFocus' | Select-Object -First 1)"
+        if ($focus -like "*$package*") { Note 'App after the change: stayed open' } else { Note 'App after the change: closed by Android' }
+        Shot 'icon-after'
+        A shell input keyevent 3 | Out-Null
+        Start-Sleep -Seconds 1
+        A shell input swipe 500 1800 500 300 300 | Out-Null
+        Start-Sleep -Seconds 2
+        Shot 'icon-drawer'
+    }
+    catch {
+        Note "Icon check: ERROR: $($_.Exception.Message)"
+        Shot 'icon-error'
+    }
+
+    # 5. Moving to a new phone: Android's own test of device-to-device transfer
+    # (developer.android.com/identity/data/testingbackup). The diary and photos must come back, secrets must not
+    function Files([string]$folder) { @(A shell run-as $package ls $folder 2>$null) | ForEach-Object { "$_".Trim() } }
+    try {
+        Open-App 'en-US'
+        A shell input keyevent 3 | Out-Null
+        A shell run-as $package mkdir -p files/photos no_backup | Out-Null
+        A shell run-as $package touch files/photos/move-mark.jpg files/move-other.txt no_backup/move-secret | Out-Null
+
+        A shell bmgr enable true | Out-Null
+        A shell settings put secure backup_enable_d2d_test_mode 1 | Out-Null
+        $google = 'com.google.android.gms/.backup.migrate.service.D2dTransport'
+        $transports = @(A shell bmgr list transports)
+        $isGoogle = [bool]($transports -match [regex]::Escape($google))
+        if ($isGoogle) { $transport = $google }
+        else {
+            $transport = 'com.android.localtransport/.LocalTransport'
+            A shell settings put secure backup_local_transport_parameters 'is_device_transfer=true' | Out-Null
+        }
+        Note "Transfer test through: $transport"
+        A shell bmgr transport $transport | Out-Null
+        A shell bmgr init $transport | Out-Null
+        $sent = @(A shell bmgr backupnow $package) -join "`n"
+        if ($sent -notmatch "Package $([regex]::Escape($package)) with result: Success") {
+            Note "Transfer: NOT TESTED, the emulator did not make the copy:`n$sent"
+        } else {
+            A shell pm uninstall --user 0 $package | Out-Null
+            if ($isGoogle) { A shell bmgr transport com.google.android.gms/.backup.BackupTransportService | Out-Null }
+            A install -t $apk | Out-Null
+            Start-Sleep -Seconds 20
+            $base = @(Files 'databases')
+            if ($base -contains 'chai.db') {
+                Note 'Transfer, diary: came back'
+                if (@(Files 'files/photos') -contains 'move-mark.jpg') { Note 'Transfer, photos: came back' } else { Note 'Transfer, photos: LOST' }
+                if (@(Files 'no_backup') -contains 'move-secret') { Note 'Transfer, AI key folder: COPIED, MUST NOT BE' } else { Note 'Transfer, AI key folder: stayed behind' }
+                if (@(Files 'files') -contains 'move-other.txt') { Note 'Transfer, other files: COPIED, MUST NOT BE' } else { Note 'Transfer, other files: stayed behind' }
+            } else {
+                Note 'Transfer: NOTHING CAME BACK'
+            }
+            A shell pm grant $package android.permission.POST_NOTIFICATIONS | Out-Null
+            Open-App 'ru-RU'; Shot 'transfer-shelf'
+            $now = @(Launchers) -join ', '
+            Note "Icon on the new phone: $now"
+        }
+    }
+    catch {
+        Note "Transfer check: ERROR: $($_.Exception.Message)"
+    }
+
     $crash = @(A logcat -d -b crash | Select-String -Pattern 'app\.chaiapp')
     Note "Crashes: $($crash.Count)"
     if ($crash.Count -gt 0) { A logcat -d -b crash | Set-Content -Path (Join-Path $out 'crash.txt') -Encoding UTF8 }

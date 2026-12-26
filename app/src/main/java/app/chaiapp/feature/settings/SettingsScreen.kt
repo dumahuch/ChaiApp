@@ -37,6 +37,7 @@ class SettingsActions(
     val onHistory: () -> Unit = {},
     val onCurrency: (String) -> Unit = {},
     val onPets: (Boolean) -> Unit = {},
+    val onIcon: (AppIcon) -> Unit = {},
     val onExplain: (TourChapter?) -> Unit = {},
     /** Только в отладочной сборке: экран с образцами. */
     val onStand: (() -> Unit)? = null,
@@ -61,11 +62,11 @@ private val currencies = listOf(
     "zł" to R.string.currency_pln,
 )
 
-private enum class SettingsSheet { Sound, Currency, Tour }
+private enum class SettingsSheet { Sound, Currency, Icon, Tour }
 
 /** [copied]: когда сохранена последняя копия, уже словами. */
 @Composable
-fun SettingsScreen(prefs: Prefs, copied: String?, actions: SettingsActions) {
+fun SettingsScreen(prefs: Prefs, copied: String?, actions: SettingsActions, icon: AppIcon = AppIcon.Cat) {
     var sheet by rememberSaveable { mutableStateOf<SettingsSheet?>(null) }
     ScreenList {
         item("title") { ScreenTitle(stringResource(R.string.settings_title), Modifier.widthIn(max = ChaiSize.contentMax)) }
@@ -84,6 +85,12 @@ fun SettingsScreen(prefs: Prefs, copied: String?, actions: SettingsActions) {
                 sheet = SettingsSheet.Currency
             }
             SwitchRow(stringResource(R.string.settings_pets), prefs.pets, actions.onPets, stringResource(R.string.settings_pets_note))
+            ChaiRow(
+                stringResource(R.string.icon_title),
+                Modifier.tourAnchor("icon", 0.dp),
+                value = stringResource(icon.title),
+                picture = { IconPicture(icon, 32.dp) },
+            ) { sheet = SettingsSheet.Icon }
         }
         item("explain") {
             ChaiCard(Modifier.widthIn(max = ChaiSize.contentMax).tourAnchor("explain")) {
@@ -103,6 +110,12 @@ fun SettingsScreen(prefs: Prefs, copied: String?, actions: SettingsActions) {
             CurrencySheet(prefs.currency) {
                 actions.onCurrency(it)
                 sheet = null
+            }
+        }
+        SettingsSheet.Icon -> ChaiSheet({ sheet = null }) {
+            IconSheet(icon) {
+                sheet = null
+                actions.onIcon(it)
             }
         }
         SettingsSheet.Tour -> ChaiSheet({ sheet = null }) {

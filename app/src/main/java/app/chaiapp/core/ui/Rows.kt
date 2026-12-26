@@ -91,6 +91,7 @@ fun ChaiRow(
     first: Boolean = false,
     danger: Boolean = false,
     dot: TeaType? = null,
+    picture: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
     SplitRow(
@@ -102,6 +103,7 @@ fun ChaiRow(
         left = { RowTitle(title, caption, dot, danger) },
         right = {
             Row(horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s2), verticalAlignment = Alignment.CenterVertically) {
+                picture?.invoke()
                 if (!value.isNullOrEmpty()) {
                     Text(value, style = ChaiType.strong, color = ChaiColors.ink, textAlign = TextAlign.End, modifier = Modifier.weight(1f, fill = false))
                 }

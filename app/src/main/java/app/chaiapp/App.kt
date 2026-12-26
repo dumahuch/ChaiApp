@@ -102,6 +102,7 @@ import app.chaiapp.feature.probe.ProbeScreen
 import app.chaiapp.feature.rate.RateActions
 import app.chaiapp.feature.rate.RateScreen
 import app.chaiapp.feature.rate.RateViewModel
+import app.chaiapp.feature.settings.AppIconSwitch
 import app.chaiapp.feature.settings.BackupActions
 import app.chaiapp.feature.settings.BackupEvent
 import app.chaiapp.feature.settings.BackupScreen
@@ -405,6 +406,9 @@ private fun SettingsRoute(nav: NavHostController) {
     // Проба звука одна: новая обрывает прежнюю, уход с экрана тоже
     val player = remember { PreviewPlayer(context.applicationContext) }
     DisposableEffect(player) { onDispose { player.stop() } }
+    // Какой значок стоит, знает только сам Android
+    val icons = remember { AppIconSwitch(context.applicationContext) }
+    var icon by remember { mutableStateOf(icons.current()) }
     val shown = prefs ?: return
     fun save(change: suspend TeaRepository.() -> Unit) {
         app.background.launch { app.repository.change() }
@@ -423,8 +427,13 @@ private fun SettingsRoute(nav: NavHostController) {
             onCurrency = { save { setCurrency(it) } },
             onPets = { save { setPets(it) } },
             onExplain = { chapter -> nav.open(if (chapter == null) "tour" else "tour?chapter=${chapter.name}") },
+            onIcon = {
+                icons.set(it)
+                icon = it
+            },
             onStand = if (BuildConfig.DEBUG) ({ nav.open(STAND) }) else null,
         ),
+        icon,
     )
 }
 

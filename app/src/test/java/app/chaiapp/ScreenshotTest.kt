@@ -3,6 +3,8 @@ package app.chaiapp
 import app.chaiapp.feature.settings.SoundSheet
 import app.chaiapp.feature.settings.TourSheet
 import app.chaiapp.feature.tour.TourOffer
+import app.chaiapp.feature.settings.AppIcon
+import app.chaiapp.feature.settings.IconSheet
 import app.chaiapp.feature.settings.SettingsScreen
 import app.chaiapp.feature.settings.SettingsActions
 import app.chaiapp.feature.settings.RestoreSheet
@@ -379,6 +381,9 @@ class SettingsShots : Shots() {
 
     @Test
     fun currency() = shoot("sheet-currency", on = setOf("phone", "narrow")) { Sheet { CurrencySheet("€") {} } }
+
+    @Test
+    fun icon() = shoot("sheet-icon") { Sheet { IconSheet(AppIcon.Cat) {} } }
 
     @Test
     fun backup() = shoot("backup") {

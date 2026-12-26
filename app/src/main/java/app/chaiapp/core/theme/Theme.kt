@@ -42,6 +42,9 @@ object ChaiColors {
     val onAccent = Color(0xFFFFFFFF)
     val danger = Color(0xFF9B1B30)
     val shadow = Color(0xFF3C3228)
+
+    /** Только фон значка приложения и его кружка в настройках. */
+    val iconGround = Color(0xFFF5E9D0)
 }
 
 /** Цвета одного типа чая: точка рядом со словом, подкраска карточки и настой в пиале. */

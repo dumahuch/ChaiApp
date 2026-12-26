@@ -67,6 +67,7 @@ fun tourSteps(pets: Boolean): List<TourStep> = with(TourChapter.entries) {
         // Строки списка настроек: заголовок, затем по два на раздел (подпись и карточка)
         step(settings, TourScene.Settings, R.string.tour_set2, R.string.tour_set2_text, "sound", item = 1),
         step(settings, TourScene.Settings, R.string.tour_set3, R.string.tour_set3_text, "backup", item = 3),
+        step(settings, TourScene.Settings, R.string.tour_icon, R.string.tour_icon_text, "icon", item = 5),
         step(settings, TourScene.Settings, R.string.tour_set4, R.string.tour_set4_text, "explain", item = 7),
     ).filter { pets || !it.pets }
 }

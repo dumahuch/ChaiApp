@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Без монохромного слоя: с ним при значках «под обои» выбранный зверь пропадал бы -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools" tools:ignore="MonochromeLauncherIcon">
+    <background android:drawable="@color/icon_ground" />
+    <foreground android:drawable="@drawable/icon_art_monkey" />
+</adaptive-icon>

@@ -589,4 +589,17 @@
         <item quantity="one">%d chapter</item>
         <item quantity="other">%d chapters</item>
     </plurals>
+    <string name="icon_cat">Xiao Ju</string>
+    <string name="icon_monkey">Lele</string>
+    <string name="icon_turtle">Manman</string>
+    <string name="icon_toad">Jinjin</string>
+    <string name="icon_elephant">An\'an</string>
+    <string name="icon_rabbit">Tuantuan</string>
+    <string name="icon_rooster">Mingming</string>
+    <string name="icon_piglet">Pangpang</string>
+    <string name="icon_title">App icon</string>
+    <string name="icon_note">Your phone may close the app and move the shortcut</string>
+    <string name="icon_set">Use this one</string>
+    <string name="tour_icon">Pick who greets you</string>
+    <string name="tour_icon_text">Any of the tea pets can be your app icon.</string>
 </resources>

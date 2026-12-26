@@ -1,10 +1,10 @@
 # Стенд
 
 - `tools/build.ps1` (`build.bat`): тесты, сборка, Lint; складывает всё в `results/`, при успехе делает коммит
-- `tools/emulator.ps1` (`emulator.bat`): свой эмулятор на порту 5580 без записи; телефон не трогает
+- `tools/emulator.ps1` (`emulator.bat`): свой эмулятор на порту 5580 без записи; проверяет таймер, копию, смену значка и перенос на новый телефон; телефон не трогает
 - `tools/common.ps1`: поиск Java из Android Studio и Android SDK
 - `tools/release.ps1` (`release.bat`): выпускная сборка и подпись; тексты в `release-text.txt`, отпечаток ключа в `release-cert.txt`
-- Тесты: `app/src/test`: `RecipeTest` (расчёты, форма, полка), `BrewSessionTest` (чаепитие по шагам), `BrewingTest` (чаепитие с базой: выгрузка, забытый чай), `RepositoryTest` (настоящая база), `BackupTest` (копия и восстановление, испорченные файлы), `FlowTest` (всё приложение нажатиями), `ScreenshotTest` (снимки), `TourFlowTest` и `TourShots` (объяснение: все подсказки нажатиями и снимками), `LogicTest`, `DiaryTest` (расчёты дневника, перенос базы), `TimerServiceTest`, `FormPhotoTest` (форма ждёт фото, числа на любом языке), `DesignRulesTest`
+- Тесты: `app/src/test`: `RecipeTest` (расчёты, форма, полка), `BrewSessionTest` (чаепитие по шагам), `BrewingTest` (чаепитие с базой: выгрузка, забытый чай), `RepositoryTest` (настоящая база), `BackupTest` (копия и восстановление, испорченные файлы), `FlowTest` (всё приложение нажатиями), `ScreenshotTest` (снимки), `TourFlowTest` и `TourShots` (объяснение: все подсказки нажатиями и снимками), `LogicTest`, `DiaryTest` (расчёты дневника, перенос базы), `TimerServiceTest`, `AppIconTest` (значки и правила переноса), `FormPhotoTest` (форма ждёт фото, числа на любом языке), `DesignRulesTest`
 
 Подводные камни:
 - Скрипты PowerShell только латиницей, концы строк CRLF
