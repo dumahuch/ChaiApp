@@ -48,8 +48,13 @@ class PhotoStore(private val context: Context) {
     /** Картинка от ИИ. Пережимается так же, как снимок: заодно проверено, что это картинка. */
     suspend fun store(bytes: ByteArray): String? = save(ImageDecoder.createSource(ByteBuffer.wrap(bytes)))
 
-    /** Снимок целиком, для запроса к ИИ. Null: файла уже нет. */
-    suspend fun read(name: String?): ByteArray? = withContext(Dispatchers.IO) { name?.let { runCatching { file(it).readBytes() }.getOrNull() } }
+    /** Снимок целиком, для запроса к ИИ. Null: файла уже нет или он пуст. */
+    suspend fun read(name: String?): ByteArray? = withContext(Dispatchers.IO) {
+        name?.let { runCatching { file(it).readBytes() }.getOrNull()?.takeIf { bytes -> bytes.isNotEmpty() } }
+    }
+
+    /** Есть ли что читать под этим именем. */
+    fun has(name: String) = file(name).length() > 0
 
     /** Место, куда камера положит снимок. Старый снимок камеры больше не нужен. */
     fun cameraTarget(): Uri {

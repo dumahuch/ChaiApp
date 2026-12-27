@@ -62,6 +62,8 @@ import app.chaiapp.core.tea.brewsLeft
 import app.chaiapp.core.tea.isLow
 import app.chaiapp.core.tea.left
 import app.chaiapp.core.ui.ChaiSheet
+import app.chaiapp.core.ui.DangerChoice
+import app.chaiapp.core.ui.SheetTitle
 import app.chaiapp.core.ui.LocalPets
 import app.chaiapp.core.ui.LocalSnack
 import app.chaiapp.core.ui.SnackController
@@ -582,12 +584,16 @@ private fun HomeRoute(nav: NavHostController, entry: SavedStateHandle, model: Ho
     val app = LocalContext.current.applicationContext as ChaiApplication
     var adding by rememberSaveable { mutableStateOf(false) }
     var gate by rememberSaveable { mutableStateOf<AiGate?>(null) }
+    var broken by rememberSaveable { mutableStateOf<Long?>(null) }
     HomeScreen(
         ui, model.typed, model.repository.photos::file, now,
         ShelfActions(
             onAdd = { adding = true },
             onTea = { nav.open("card/$it") },
-            onDraft = { id -> nav.open(if (ui.drafts.any { it.id == id && it.asking }) "ask?draft=$id" else "form?draft=$id") },
+            onDraft = { id ->
+                val draft = ui.drafts.firstOrNull { it.id == id }
+                if (draft?.broken == true) broken = id else nav.open(if (draft?.asking == true) "ask?draft=$id" else "form?draft=$id")
+            },
             onFilter = model::setFilter,
             onQuery = model::setQuery,
             onSort = model::setSort,
@@ -617,6 +623,15 @@ private fun HomeRoute(nav: NavHostController, entry: SavedStateHandle, model: Ho
                     nav.open("form")
                 },
             )
+        }
+    }
+    broken?.let { id ->
+        ChaiSheet({ broken = null }) {
+            SheetTitle(stringResource(R.string.draft_broken), stringResource(R.string.draft_broken_text))
+            DangerChoice(stringResource(R.string.keep), stringResource(R.string.delete), onStay = { broken = null }) {
+                broken = null
+                model.deleteDraft(id)
+            }
         }
     }
     GateHost(gate, nav, { gate = null }, onManual = { nav.open("form") }, toPhoto = true)

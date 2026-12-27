@@ -343,12 +343,13 @@ private fun DraftCard(draft: DraftItem, photo: (String) -> File, onClick: () -> 
                 Row(horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s3), verticalAlignment = Alignment.CenterVertically) {
                     TeaThumb(draft.type, draft.photo?.let(photo))
                     Column {
-                        Text(draft.name.ifEmpty { stringResource(R.string.new_tea) }, style = ChaiType.card, color = ChaiColors.ink)
-                        Text(stringResource(R.string.draft_caption), style = ChaiType.caption, color = ChaiColors.inkSoft)
+                        val name = if (draft.broken) stringResource(R.string.draft_broken) else draft.name.ifEmpty { stringResource(R.string.new_tea) }
+                        Text(name, style = ChaiType.card, color = ChaiColors.ink)
+                        Text(stringResource(if (draft.broken) R.string.draft_broken_caption else R.string.draft_caption), style = ChaiType.caption, color = ChaiColors.inkSoft)
                     }
                 }
             },
-            right = { Text(stringResource(R.string.draft_continue), style = ChaiType.strong, color = ChaiColors.accentInk) },
+            right = { Text(stringResource(if (draft.broken) R.string.delete else R.string.draft_continue), style = ChaiType.strong, color = ChaiColors.accentInk) },
         )
     }
 }
@@ -358,6 +359,8 @@ private fun NothingHere(ui: ShelfUi, archive: Boolean) {
     val (title, text) = when {
         ui.searching -> R.string.search_none to if (LocalPets.current) R.string.search_none_text else R.string.search_none_text_plain
         archive -> R.string.archive_empty to R.string.archive_empty_text
+        // Повреждённый черновик закончить нельзя: тогда это просто пустая полка
+        ui.total == 0 && ui.drafts.all { it.broken } -> R.string.shelf_empty to if (LocalPets.current) R.string.shelf_empty_text else R.string.shelf_empty_text_plain
         ui.total == 0 -> R.string.shelf_empty to R.string.shelf_drafts_only
         else -> R.string.shelf_all_archived to R.string.shelf_all_archived_text
     }

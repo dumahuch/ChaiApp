@@ -111,6 +111,9 @@
     <string name="cat_search">Кот заглядывает в пустую чайницу</string>
     <string name="draft_caption">Черновик, ещё не в коллекции</string>
     <string name="draft_continue">Продолжить</string>
+    <string name="draft_broken">Черновик не открывается</string>
+    <string name="draft_broken_caption">Запись повредилась</string>
+    <string name="draft_broken_text">Запись повредилась, прочитать её не получится. Удалить черновик?</string>
     <string name="diary_empty">Дневник пустой</string>
     <string name="diary_empty_text">Завари чай, и запись появится сама</string>
     <string name="quick_title">Что завариваем?</string>
@@ -787,6 +790,8 @@
     <string name="err_read">Название не прочиталось</string>
     <string name="err_read_text">Сними упаковку ближе и без блика или впиши название</string>
     <string name="err_reshoot">Исправить</string>
+    <string name="err_lost">Запрос не ушёл</string>
+    <string name="err_lost_text">Снимок или черновик не открылся. Проверь фото и отправь ещё раз. Деньги не списаны</string>
     <string name="err_picture">Обезьянка озадачена</string>
     <string name="check_title">Проверь, всё ли верно</string>
     <string name="check_text">Листик стоит у всего, что заполнил ИИ</string>

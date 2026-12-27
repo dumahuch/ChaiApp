@@ -134,11 +134,18 @@ class AskViewModel(
 
     fun dismissError() {
         draftId?.let { desk.clear(AiTarget.Draft(it)) }
+        // Пропавший снимок освобождает своё место: туда можно снять новый
+        if (form?.let { present(it) != it } == true) change(::present)
     }
+
+    /** Без имён снимков, файлов которых уже нет. */
+    private fun present(form: FormState) = form.copy(
+        ask = form.ask.copy(pack = form.ask.pack?.takeIf(repository.photos::has), leaf = form.ask.leaf?.takeIf(repository.photos::has)),
+    )
 
     /** Дальше без ИИ: название и снимок чая переходят в обычную форму. */
     fun manual() {
-        val current = form ?: return
+        val current = present(form ?: return)
         val link = linkOf(current.ask.link).orEmpty()
         viewModelScope.launch {
             val id = store(current.copy(photo = current.ask.leaf, ask = current.ask.copy(waiting = false, link = link), sources = listOf(link).filter { it.isNotEmpty() }, touched = true))

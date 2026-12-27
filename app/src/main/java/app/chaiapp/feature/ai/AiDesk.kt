@@ -150,11 +150,11 @@ class AiDesk(
 
     /** Заполнить черновик нового чая. Второе нажатие второго запроса не отправит. */
     suspend fun fill(draftId: Long): AiGate = ask(AiTarget.Draft(draftId)) { target, key ->
-        val form = repository.draft(draftId)?.let { FormState.fromJson(it.form) } ?: return@ask
-        val request = CardRequest(
-            form[Field.Name].trim(), form.type, form.ask.link,
-            repository.photos.read(form.ask.pack), repository.photos.read(form.ask.leaf), language(),
-        )
+        val form = repository.draft(draftId)?.let { FormState.fromJson(it.form) }
+        val shots = form?.let { shots(it.ask.pack, it.ask.leaf) }
+        // Без черновика или обещанного снимка платный запрос не уходит, а ожидание кончается ошибкой
+        if (form == null || shots == null) return@ask finish(target, AskState.Failed(AiError.Lost))
+        val request = CardRequest(form[Field.Name].trim(), form.type, form.ask.link, shots.pack, shots.tea, language())
         card(target, key, request) { answer ->
             val filled = form.answered(answer, words())
             if (repository.changeDraft(draftId) { filled.toJson() }) {
@@ -235,8 +235,20 @@ class AiDesk(
     suspend fun redraw(target: AiTarget, pack: String?, tea: String?, name: String, type: TeaType, before: String?): AiGate = gateLock.withLock {
         if (target in drawingTargets.value) return AiGate.Open
         val gate = gate()
-        if (gate == AiGate.Open) draw(target, PictureRequest(name, type, repository.photos.read(pack), repository.photos.read(tea)), before)
+        if (gate == AiGate.Open) {
+            val shots = shots(pack, tea)
+            if (shots == null) drawnEvents.emit(Drawn(target, null, AiError.Lost)) else draw(target, PictureRequest(name, type, shots.pack, shots.tea), before)
+        }
         gate
+    }
+
+    private class Shots(val pack: ByteArray?, val tea: ByteArray?)
+
+    /** Null: названный снимок не открылся. Неназванный и не нужен. */
+    private suspend fun shots(pack: String?, tea: String?): Shots? {
+        val packBytes = repository.photos.read(pack)
+        val teaBytes = repository.photos.read(tea)
+        return if ((pack != null && packBytes == null) || (tea != null && teaBytes == null)) null else Shots(packBytes, teaBytes)
     }
 
     /** [before]: фото, которое стояло у чая: если его за это время сменили, картинка его не заменит. */

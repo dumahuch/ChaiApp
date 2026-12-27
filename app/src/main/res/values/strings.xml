@@ -111,6 +111,9 @@
     <string name="cat_search">A cat peeking into an empty tea jar</string>
     <string name="draft_caption">Draft, not on the shelf yet</string>
     <string name="draft_continue">Continue</string>
+    <string name="draft_broken">This draft won’t open</string>
+    <string name="draft_broken_caption">The record is damaged</string>
+    <string name="draft_broken_text">The record is damaged and can’t be read. Delete the draft?</string>
     <string name="diary_empty">The diary is empty</string>
     <string name="diary_empty_text">Brew some tea and an entry will appear</string>
     <string name="quick_title">What are we brewing?</string>
@@ -761,6 +764,8 @@
     <string name="err_read">Couldn’t read the name</string>
     <string name="err_read_text">Snap the package closer and without glare, or type the name</string>
     <string name="err_reshoot">Fix it</string>
+    <string name="err_lost">Not sent</string>
+    <string name="err_lost_text">A photo or the draft wouldn’t open. Check the photos and send again. Nothing was charged</string>
     <string name="err_picture">A puzzled monkey</string>
     <string name="check_title">Check that it’s all right</string>
     <string name="check_text">A leaf marks everything AI filled in</string>

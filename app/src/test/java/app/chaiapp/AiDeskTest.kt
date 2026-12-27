@@ -35,8 +35,10 @@ import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.KeyGenerator
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -164,6 +166,35 @@ class AiDeskTest {
         until("всё кончилось") { held.get() == 0 && desk.drawing.value.isEmpty() }
         assertEquals("4 $ минус точный счёт", 3_950_000L, money().balance)
         assertEquals(50_000L, money().spent)
+    }
+
+    @Test
+    fun lostPhotoOrDraftSendsNothingAndEndsTheWait() = runBlocking<Unit> {
+        val gone = photos.store(FakeAi.jpeg())!!.also { photos.file(it).delete() }
+        val empty = photos.store(FakeAi.jpeg())!!.also { photos.file(it).writeBytes(ByteArray(0)) }
+        val forms = listOf(
+            FormState(ask = AskData(waiting = true, pack = gone)).toJson(),
+            FormState(ask = AskData(waiting = true, leaf = empty)).toJson(),
+            "битый",
+        )
+        for (text in forms) {
+            val id = repository.saveDraft(null, text)
+            desk.fill(id)
+            val end = state(AiTarget.Draft(id)) { it is AskState.Failed } as AskState.Failed
+            assertEquals(text, AiError.Lost, end.error)
+        }
+        until("служба отпущена") { held.get() == 0 }
+        assertEquals(0, ai.cards.get())
+        assertEquals("ничего не списано", 4_000_000L, money().balance)
+    }
+
+    @Test
+    fun lostPhotoIsNotRedrawn() = runBlocking<Unit> {
+        val drawn = async(start = CoroutineStart.UNDISPATCHED) { withTimeout(5_000) { desk.drawn.first() } }
+        assertEquals(AiGate.Open, desk.redraw(AiTarget.Card(1), "net-takogo.jpg", null, "Чай", TeaType.Red, null))
+        assertEquals(AiError.Lost, drawn.await().error)
+        assertEquals(0, ai.pictures.get())
+        assertEquals(4_000_000L, money().balance)
     }
 
     @Test

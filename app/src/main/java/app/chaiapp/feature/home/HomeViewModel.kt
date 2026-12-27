@@ -55,8 +55,8 @@ sealed interface ShelfFilter {
     }
 }
 
-/** [asking]: карточки ещё нет, есть только снимки для ИИ. */
-data class DraftItem(val id: Long, val name: String, val type: TeaType?, val photo: String?, val asking: Boolean = false)
+/** [asking]: карточки ещё нет, есть только снимки для ИИ. [broken]: запись не разобрать, её можно только удалить. */
+data class DraftItem(val id: Long, val name: String, val type: TeaType?, val photo: String?, val asking: Boolean = false, val broken: Boolean = false)
 
 data class ShelfUi(
     /** Данные ещё читаются: пустую полку показывать рано. */
@@ -119,8 +119,10 @@ fun buildShelf(
         query = query,
         archived = archive.size,
         total = all.size,
-        drafts = drafts.mapNotNull { draft ->
+        drafts = drafts.map { draft ->
+            // Нечитаемый черновик остаётся на виду: молча пропавшее выглядит потерей данных
             FormState.fromJson(draft.form)?.let { DraftItem(draft.id, it[app.chaiapp.feature.form.Field.Name].trim(), it.type, it.photo ?: it.ask.pack ?: it.ask.leaf, it.ask.waiting) }
+                ?: DraftItem(draft.id, "", null, null, broken = true)
         },
         sort = sort,
         recent = shelf.sortedWith(recent).take(4),
@@ -152,6 +154,10 @@ class HomeViewModel(app: Application, val repository: TeaRepository, private val
     fun setQuery(value: String) {
         typed = value
         saved["query"] = value
+    }
+
+    fun deleteDraft(id: Long) {
+        viewModelScope.launch { repository.deleteDraft(id) }
     }
 
     fun setSort(order: SortOrder) {

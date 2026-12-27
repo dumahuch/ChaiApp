@@ -24,6 +24,7 @@ import app.chaiapp.core.data.AiPay
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.feature.ai.AiDesk
 import app.chaiapp.feature.ai.AiKeeper
+import app.chaiapp.feature.form.AskData
 import app.chaiapp.feature.form.Field
 import app.chaiapp.feature.form.FormState
 import java.io.File
@@ -172,6 +173,20 @@ class AiFlowTest {
         tap("Заполнить вручную")
         waitFor("Не хватает: типа, времени проливов")
         rule.onNode(hasText("Дянь Хун") and hasSetTextAction()).assertIsDisplayed()
+    }
+
+    @Test
+    fun lostPhotoFreesItsPlaceAndCostsNothing() {
+        connected()
+        val lost = FormState(ask = AskData(waiting = true, pack = "net-takogo.jpg")).with(Field.Name, "Без снимка")
+        runBlocking { app.repository.saveDraft(null, lost.toJson()) }
+        tap("Без снимка")
+        tap("Заполнить карточку")
+        waitFor("Запрос не ушёл")
+        tap("Исправить")
+        waitFor("Снять упаковку")
+        assertEquals(0, ai.cards.get())
+        assertEquals(4_000_000L, runBlocking { app.repository.prefsNow().ai.balance })
     }
 
     @Test

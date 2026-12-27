@@ -193,7 +193,7 @@ class ShelfShots : Shots() {
     @Test
     fun homeMany() = shoot("home-many", english = false) {
         val draft = FormState().with(Field.Name, "Лао Ча Тоу").withType(TeaType.Shu, format)
-        Home(shelf(Samples.many(now), listOf(Draft(1, now, draft.toJson()))))
+        Home(shelf(Samples.many(now), listOf(Draft(1, now, draft.toJson()), Draft(2, now, "битый"))))
     }
 
     @Test

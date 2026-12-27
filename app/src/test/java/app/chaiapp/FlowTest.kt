@@ -7,10 +7,11 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
-import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -22,7 +23,9 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.espresso.Espresso
+import androidx.test.platform.app.InstrumentationRegistry
 import java.time.Duration
+import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -273,6 +276,21 @@ class FlowTest {
         rule.onNode(hasText("Недописанный") and hasSetTextAction()).assertIsDisplayed()
         tap("Отменить")
         tap("Выбросить")
+        waitFor("Полка пустая")
+    }
+
+    @Test
+    fun brokenDraftStaysInSightUntilDeleted() {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ChaiApplication
+        runBlocking { app.repository.saveDraft(null, "битый") }
+        tap("Черновик не открывается")
+        waitFor("Запись повредилась, прочитать её не получится. Удалить черновик?")
+        tap("Оставить")
+        waitGone("Запись повредилась, прочитать её не получится. Удалить черновик?")
+        tap("Черновик не открывается")
+        waitFor("Оставить")
+        // То же слово есть на самой карточке черновика: нажимаем кнопку шторки
+        rule.onNode(hasText("Удалить") and hasClickAction() and !hasText("Черновик не открывается")).performClick()
         waitFor("Полка пустая")
     }
 

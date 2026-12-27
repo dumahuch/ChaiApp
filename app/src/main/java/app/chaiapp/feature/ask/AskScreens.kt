@@ -371,6 +371,7 @@ private val AiError.shown: ErrorText
         AiError.Billing -> ErrorText(R.drawable.monkey_market, R.string.err_billing, R.string.err_billing_text, ErrorFix.Retry)
         AiError.Limit -> ErrorText(R.drawable.monkey_sand, R.string.err_limit, R.string.err_limit_text, ErrorFix.Retry)
         AiError.Unreadable -> ErrorText(R.drawable.monkey_blur, R.string.err_read, R.string.err_read_text, ErrorFix.Reshoot)
+        AiError.Lost -> ErrorText(R.drawable.monkey_blur, R.string.err_lost, R.string.err_lost_text, ErrorFix.Reshoot)
     }
 
 @Composable

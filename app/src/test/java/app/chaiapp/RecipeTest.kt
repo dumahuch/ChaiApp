@@ -231,7 +231,7 @@ class RecipeTest {
         assertEquals("чаёв мало, поиска нет", 7, shelf(teas, query = "шу").teas.size)
         val many = Samples.many(now)
         assertEquals("поиск видит и архив", listOf(TeaStatus.Archive), shelf(many, query = "алишань").teas.map { it.tea.status })
-        assertEquals("битый черновик не роняет полку", 1, shelf(teas).drafts.size)
+        assertEquals("битый черновик не роняет полку и не пропадает", listOf(false, true), shelf(teas).drafts.map { it.broken })
         assertNotNull(shelf(emptyList()).recent)
     }
 
