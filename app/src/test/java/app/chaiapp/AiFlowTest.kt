@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.core.content.FileProvider
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
@@ -64,6 +65,7 @@ class AiFlowTest {
         private val real = ChaiApplication.makeAi
 
         override fun before() {
+            forgetCameraFolder()
             ChaiApplication.makeAi = { app ->
                 val keeper = object : AiKeeper {
                     override fun begin() = Unit
@@ -75,8 +77,15 @@ class AiFlowTest {
 
         override fun after() {
             ChaiApplication.makeAi = real
+            forgetCameraFolder()
         }
     }).around(rule)
+
+    /** FileProvider помнит папку приложения из прошлой проверки, а у каждой проверки она своя: камера не открывалась. */
+    private fun forgetCameraFolder() {
+        val cache = FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
+        (cache.get(null) as MutableMap<*, *>).clear()
+    }
 
     private val app get() = rule.activity.application as ChaiApplication
     private val secret = "test-0123456789-abcdef"
