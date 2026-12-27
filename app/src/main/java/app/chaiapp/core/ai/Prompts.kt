@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /*
- * Промпты. Источник: claude/ai-info-prompt.md (версия 6) и claude/ai-photo-prompt.md (версия 5) в проекте.
+ * Промпты. Источник: claude/ai-info-prompt.md (версия 6) и claude/ai-photo-prompt.md (версия 6) в проекте.
  * Меняешь здесь, меняй и там. Перед выпуском с новым промптом: контрольный набор на стенде.
  */
 
@@ -199,7 +199,7 @@ Name: ${JSONObject.quote(request.name.ifBlank { "unknown" })}. Kind: ${request.t
 Put it ${place}on a small ceramic dish or a light tea tray, with a few loose pieces on the table. Natural variation, fine detail, matte texture, no identical copies, no plastic look.
 
 BREWED TEA
-A small porcelain cup with tea of the correct colour for this type, a gaiwan or teapot beside it, a faint, barely visible wisp of steam.
+A small porcelain cup with tea of the correct colour for this type: it is the only place in the image where tea liquid shows. Beside it, a porcelain gaiwan with its lid resting on the bowl, tilted open by a narrow gap in which the wet brewed leaves of this tea are just visible. The lid is never off the gaiwan, not lying beside it and not leaning against it, and the gaiwan must not look like a second cup of tea. A faint, barely visible wisp of steam.
 
 LIGHT AND MOOD
 Quiet, calm and airy, like early morning in a mist. Soft diffused daylight from a window on the left, overcast sky, no direct sun, no hard shadows. High-key but not washed out: lifted shadows, the darkest tone in the whole image is a soft mid-dark, never pure black. Low contrast, gentle tonal transitions. The surface is a clean, light, matte material (pale stone, linen or light ash wood), not dark wood. The background is a very soft blur of pale haze, as if seen through a foggy window. No dark corners, no vignette.
