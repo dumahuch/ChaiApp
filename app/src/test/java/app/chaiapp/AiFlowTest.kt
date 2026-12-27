@@ -41,6 +41,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -234,6 +235,9 @@ class AiFlowTest {
         val broken = runBlocking { app.repository.saveDraft(null, "битый") }
         tap("Черновик не открывается")
         waitFor("Черновик не открылся")
+        // Дальше камера. На Windows FileProvider не выдаёт адрес снимка: androidx.core сравнивает пути только с «/».
+        // На телефоне и в облаке пути с «/», там эта часть проверяется
+        assumeFalse("камера в проверках не работает на Windows", File.separatorChar == '\\')
         tap("Сфото\u00ADграфи\u00ADровать заново")
         waitFor("Снять упаковку")
         until { shadowOf(rule.activity).peekNextStartedActivityForResult()?.intent?.action == MediaStore.ACTION_IMAGE_CAPTURE }
