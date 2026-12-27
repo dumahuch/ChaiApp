@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.chaiapp.chai
+import app.chaiapp.core.ai.AiError
 import app.chaiapp.core.data.PictureKind
 import app.chaiapp.core.data.TeaRepository
 import app.chaiapp.core.tea.linkIn
@@ -136,6 +137,25 @@ class AskViewModel(
         draftId?.let { desk.clear(AiTarget.Draft(it)) }
         // Пропавший снимок освобождает своё место: туда можно снять новый
         if (form?.let { present(it) != it } == true) change(::present)
+    }
+
+    /** «Повторить». Снимка больше нет: сначала показываем пустое место, без него молча не отправляем. */
+    fun retry() {
+        val current = form ?: return
+        val lost = (state.value as? AskState.Failed)?.error == AiError.Lost
+        if (lost && present(current) != current) dismissError() else fill()
+    }
+
+    /**
+     * Черновик не открылся: снимаем заново в новый черновик, прежний не трогаем.
+     * Название и ссылка ещё в памяти, они остаются.
+     */
+    fun startOver() {
+        draftId?.let { desk.clear(AiTarget.Draft(it)) }
+        draft.value = null
+        saved.remove<Long>(DRAFT)
+        saved.remove<String>("draft")
+        change { it.copy(ask = it.ask.copy(pack = null, leaf = null)) }
     }
 
     /** Без имён снимков, файлов которых уже нет. */

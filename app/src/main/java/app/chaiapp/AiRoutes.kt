@@ -254,8 +254,13 @@ internal fun AskRoute(nav: NavHostController, model: AskViewModel = viewModel(fa
                 title, asked.error,
                 onFix = {
                     when (it) {
-                        ErrorFix.Retry -> model.fill()
+                        ErrorFix.Retry -> model.retry()
                         ErrorFix.Reshoot -> model.dismissError()
+                        ErrorFix.NewShot -> {
+                            model.startOver()
+                            shot = Shot.Pack
+                            pictures.camera(model.cameraTarget())
+                        }
                         ErrorFix.NewKey -> {
                             model.dismissError()
                             nav.open("connect?only=1")

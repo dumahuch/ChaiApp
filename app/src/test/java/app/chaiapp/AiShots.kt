@@ -103,7 +103,7 @@ class AiShots : Shots() {
 
     @Test
     fun errors() = AiError.entries.forEach { error ->
-        shoot("ask-error-$error", on = if (error == AiError.Limit) windows.keys else setOf("phone")) { ErrorScreen("Лао Ча Тоу", error, {}, R.string.add_manual, {}) }
+        shoot("ask-error-$error", on = if (error == AiError.Limit || error == AiError.LostDraft) windows.keys else setOf("phone")) { ErrorScreen("Лао Ча Тоу", error, {}, R.string.add_manual, {}) }
     }
 
     @Test

@@ -356,9 +356,9 @@ private fun Plain(title: String, onCancel: (() -> Unit)?, content: @Composable C
 /* Ошибки */
 
 /** Что делать с ошибкой, кроме «заполнить вручную». */
-enum class ErrorFix { Retry, NewKey, Reshoot }
+enum class ErrorFix { Retry, NewKey, Reshoot, NewShot }
 
-private class ErrorText(val picture: Int, val title: Int, val text: Int, val fix: ErrorFix)
+private class ErrorText(val picture: Int, val title: Int, val text: Int, val fix: ErrorFix, val description: Int = R.string.err_picture)
 
 private val AiError.shown: ErrorText
     get() = when (this) {
@@ -371,7 +371,8 @@ private val AiError.shown: ErrorText
         AiError.Billing -> ErrorText(R.drawable.monkey_market, R.string.err_billing, R.string.err_billing_text, ErrorFix.Retry)
         AiError.Limit -> ErrorText(R.drawable.monkey_sand, R.string.err_limit, R.string.err_limit_text, ErrorFix.Retry)
         AiError.Unreadable -> ErrorText(R.drawable.monkey_blur, R.string.err_read, R.string.err_read_text, ErrorFix.Reshoot)
-        AiError.Lost -> ErrorText(R.drawable.monkey_blur, R.string.err_lost, R.string.err_lost_text, ErrorFix.Reshoot)
+        AiError.Lost -> ErrorText(R.drawable.rabbit_leaf, R.string.err_lost, R.string.err_lost_text, ErrorFix.Retry, R.string.err_lost_picture)
+        AiError.LostDraft -> ErrorText(R.drawable.cat_wrapper, R.string.err_draft, R.string.err_draft_text, ErrorFix.NewShot, R.string.err_draft_picture)
     }
 
 @Composable
@@ -380,12 +381,13 @@ fun ErrorScreen(title: String, error: AiError, onFix: (ErrorFix) -> Unit, spare:
     Plain(title, null) {
         EmptyState(
             stringResource(shown.title), stringResource(shown.text),
-            picture = { Pet(shown.picture, 220.dp, stringResource(R.string.err_picture)) },
+            picture = { Pet(shown.picture, 220.dp, stringResource(shown.description)) },
             action = {
                 val fix = when (shown.fix) {
                     ErrorFix.Retry -> R.string.err_retry
                     ErrorFix.NewKey -> R.string.ai_new_key
                     ErrorFix.Reshoot -> R.string.err_reshoot
+                    ErrorFix.NewShot -> R.string.err_new_shot
                 }
                 ChaiButton(stringResource(fix), { onFix(shown.fix) }, Modifier.padding(top = ChaiSpace.s2), ChaiButtonKind.Second)
                 ChaiButton(stringResource(spare), onSpare, kind = ChaiButtonKind.Text)

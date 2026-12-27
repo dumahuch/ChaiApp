@@ -173,15 +173,15 @@ class AiDeskTest {
         val gone = photos.store(FakeAi.jpeg())!!.also { photos.file(it).delete() }
         val empty = photos.store(FakeAi.jpeg())!!.also { photos.file(it).writeBytes(ByteArray(0)) }
         val forms = listOf(
-            FormState(ask = AskData(waiting = true, pack = gone)).toJson(),
-            FormState(ask = AskData(waiting = true, leaf = empty)).toJson(),
-            "битый",
+            FormState(ask = AskData(waiting = true, pack = gone)).toJson() to AiError.Lost,
+            FormState(ask = AskData(waiting = true, leaf = empty)).toJson() to AiError.Lost,
+            "битый" to AiError.LostDraft,
         )
-        for (text in forms) {
+        for ((text, error) in forms) {
             val id = repository.saveDraft(null, text)
             desk.fill(id)
             val end = state(AiTarget.Draft(id)) { it is AskState.Failed } as AskState.Failed
-            assertEquals(text, AiError.Lost, end.error)
+            assertEquals(text, error, end.error)
         }
         until("служба отпущена") { held.get() == 0 }
         assertEquals(0, ai.cards.get())

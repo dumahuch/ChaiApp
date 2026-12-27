@@ -2,6 +2,7 @@ package app.chaiapp
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.os.Looper
 import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.lifecycle.SavedStateHandle
 import app.chaiapp.core.ai.AiError
 import app.chaiapp.core.ai.AiResult
 import app.chaiapp.core.data.AiPay
@@ -28,11 +30,13 @@ import app.chaiapp.feature.form.AskData
 import app.chaiapp.feature.form.Field
 import app.chaiapp.feature.form.FormState
 import java.io.File
+import app.chaiapp.feature.ask.AskViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -41,6 +45,7 @@ import org.junit.Test
 import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -79,6 +84,11 @@ class AiFlowTest {
         rule.waitUntil(10_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
     } catch (e: Throwable) {
         throw AssertionError("Не дождались: «$text»", e)
+    }
+    /** Модель вне экрана: её фоновую работу в главном потоке надо прокручивать самим. */
+    private fun until(done: () -> Boolean) = rule.waitUntil(10_000) {
+        shadowOf(Looper.getMainLooper()).idle()
+        done()
     }
     private fun tap(text: String) {
         waitFor(text)
@@ -183,10 +193,29 @@ class AiFlowTest {
         tap("Без снимка")
         tap("Заполнить карточку")
         waitFor("Запрос не ушёл")
-        tap("Исправить")
+        tap("Повторить")
         waitFor("Снять упаковку")
         assertEquals(0, ai.cards.get())
         assertEquals(4_000_000L, runBlocking { app.repository.prefsNow().ai.balance })
+    }
+
+    /** Нажатиями такой черновик не сделать (перед запросом он переписывается), поэтому проверяется сама модель. */
+    @Test
+    fun unreadableDraftStartsAnewAndStays() {
+        connected()
+        val broken = runBlocking { app.repository.saveDraft(null, "битый") }
+        val typed = FormState(ask = AskData(waiting = true, pack = "net-takogo.jpg")).with(Field.Name, "Дянь Хун")
+        lateinit var model: AskViewModel
+        rule.runOnUiThread { model = AskViewModel(app.repository, app.ai, app.background, SavedStateHandle(mapOf("made" to broken, "form" to typed.toJson()))) }
+        until { model.form != null }
+        rule.runOnUiThread { model.startOver() }
+        assertNull(model.draftId)
+        assertNull("снимок снимают заново", model.form?.ask?.pack)
+        assertEquals("название не пропало", "Дянь Хун", model.form?.get(Field.Name))
+        rule.runOnUiThread { model.fill() }
+        until { model.draftId != null }
+        assertNotEquals("новый черновик", broken, model.draftId)
+        assertEquals("прежний не тронут", "битый", runBlocking { app.repository.draft(broken)?.form })
     }
 
     @Test

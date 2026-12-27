@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -85,7 +86,8 @@ fun ChaiButton(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.size(ChaiSize.icon))
-        Text(text, style = ChaiType.strong, color = color, textAlign = TextAlign.Center)
+        // Слово длиннее кнопки (крупный шрифт, узкий экран) переносится по слогам, а не рвётся где попало
+        Text(text, style = ChaiType.strong.copy(hyphens = Hyphens.Auto), color = color, textAlign = TextAlign.Center)
     }
 }
 

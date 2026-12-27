@@ -910,7 +910,8 @@ private fun FormRoute(nav: NavHostController, model: FormViewModel = viewModel(f
             onFix = {
                 when (it) {
                     ErrorFix.Retry -> model.refill()
-                    ErrorFix.Reshoot -> model.dismissError()
+                    // NewShot бывает только у нового чая: у готовой карточки черновика нет
+                    ErrorFix.Reshoot, ErrorFix.NewShot -> model.dismissError()
                     ErrorFix.NewKey -> {
                         model.dismissError()
                         nav.open("connect?only=1")

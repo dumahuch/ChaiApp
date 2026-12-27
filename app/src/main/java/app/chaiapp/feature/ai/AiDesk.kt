@@ -151,9 +151,9 @@ class AiDesk(
     /** Заполнить черновик нового чая. Второе нажатие второго запроса не отправит. */
     suspend fun fill(draftId: Long): AiGate = ask(AiTarget.Draft(draftId)) { target, key ->
         val form = repository.draft(draftId)?.let { FormState.fromJson(it.form) }
-        val shots = form?.let { shots(it.ask.pack, it.ask.leaf) }
         // Без черновика или обещанного снимка платный запрос не уходит, а ожидание кончается ошибкой
-        if (form == null || shots == null) return@ask finish(target, AskState.Failed(AiError.Lost))
+        if (form == null) return@ask finish(target, AskState.Failed(AiError.LostDraft))
+        val shots = shots(form.ask.pack, form.ask.leaf) ?: return@ask finish(target, AskState.Failed(AiError.Lost))
         val request = CardRequest(form[Field.Name].trim(), form.type, form.ask.link, shots.pack, shots.tea, language())
         card(target, key, request) { answer ->
             val filled = form.answered(answer, words())
