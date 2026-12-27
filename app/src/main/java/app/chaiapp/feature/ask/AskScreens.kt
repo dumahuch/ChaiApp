@@ -396,6 +396,26 @@ fun ErrorScreen(title: String, error: AiError, onFix: (ErrorFix) -> Unit, spare:
     }
 }
 
+/** Повреждённый черновик с полки: запрос никто не отправлял, про деньги тут ни слова. Без ИИ ([withAi]) вместо снимка форма вручную. */
+@Composable
+fun BrokenDraftScreen(title: String, withAi: Boolean, onPhoto: () -> Unit, onManual: () -> Unit, onDelete: () -> Unit) {
+    Plain(title, null) {
+        EmptyState(
+            stringResource(R.string.err_draft), stringResource(if (withAi) R.string.err_draft_gone_text else R.string.err_draft_gone_manual),
+            picture = { Pet(R.drawable.cat_wrapper, 220.dp, stringResource(R.string.err_draft_picture)) },
+            action = {
+                ChaiButton(
+                    stringResource(if (withAi) R.string.err_new_shot else R.string.add_manual),
+                    if (withAi) onPhoto else onManual,
+                    Modifier.padding(top = ChaiSpace.s2),
+                    ChaiButtonKind.Second,
+                )
+                ChaiButton(stringResource(R.string.draft_delete), onDelete, kind = ChaiButtonKind.Text)
+            },
+        )
+    }
+}
+
 private const val STEP_MS = 4_000L
 private const val SCENE_MS = 6_500L
 private const val LONG_MS = 35_000L

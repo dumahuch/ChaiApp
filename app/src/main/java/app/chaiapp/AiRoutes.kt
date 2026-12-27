@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -32,7 +33,9 @@ import androidx.navigation.NavHostController
 import app.chaiapp.core.data.AiPrefs
 import app.chaiapp.core.tea.linkIn
 import app.chaiapp.core.ui.ChaiSheet
+import app.chaiapp.core.ui.DangerChoice
 import app.chaiapp.core.ui.LocalSnack
+import app.chaiapp.core.ui.SheetTitle
 import app.chaiapp.core.ui.appLocale
 import app.chaiapp.core.ui.moneyText
 import app.chaiapp.feature.ai.AiActions
@@ -48,6 +51,7 @@ import app.chaiapp.feature.ai.GateSheet
 import app.chaiapp.feature.ask.AskActions
 import app.chaiapp.feature.ask.AskScreen
 import app.chaiapp.feature.ask.AskViewModel
+import app.chaiapp.feature.ask.BrokenDraftScreen
 import app.chaiapp.feature.ask.ErrorFix
 import app.chaiapp.feature.ask.ErrorScreen
 import app.chaiapp.feature.ask.Shot
@@ -61,7 +65,10 @@ import kotlinx.coroutines.launch
 
 internal const val AI = "ai?topup={topup}"
 internal const val CONNECT = "connect?only={only}&after={after}&link={link}"
-internal const val ASK = "ask?draft={draft}&link={link}"
+internal const val ASK = "ask?draft={draft}&link={link}&camera={camera}"
+
+/** Повреждённый черновик с полки. */
+internal const val LOST = "lost?draft={draft}"
 
 private fun CoroutineScope.launchUnit(work: suspend () -> Unit) {
     launch { work() }
@@ -208,7 +215,7 @@ private fun ClipboardManager.text(): String? = primaryClip?.takeIf { it.itemCoun
 
 /** Новый чай по фото: снимки, ожидание, ошибка, а готовый ответ открывает форму. */
 @Composable
-internal fun AskRoute(nav: NavHostController, model: AskViewModel = viewModel(factory = AskViewModel.Factory)) {
+internal fun AskRoute(nav: NavHostController, camera: Boolean, model: AskViewModel = viewModel(factory = AskViewModel.Factory)) {
     val snack = LocalSnack.current
     val resources = LocalResources.current
     val state by model.state.collectAsStateWithLifecycle()
@@ -233,6 +240,14 @@ internal fun AskRoute(nav: NavHostController, model: AskViewModel = viewModel(fa
     val pictures = rememberPictures { model.importPhoto(shot, it) }
     val form = model.form ?: return
     if (model.ready || asked is AskState.Done || ai == null) return
+    // Пришли с повреждённого черновика кнопкой «Сфотографировать заново»: камера открывается сразу и один раз
+    var openCamera by rememberSaveable { mutableStateOf(camera) }
+    LaunchedEffect(openCamera) {
+        if (!openCamera) return@LaunchedEffect
+        openCamera = false
+        shot = Shot.Pack
+        pictures.camera(model.cameraTarget())
+    }
     val title = form[Field.Name].ifBlank { stringResource(R.string.new_tea) }
     val leave = {
         val kept = model.leave()
@@ -298,6 +313,40 @@ internal fun AskRoute(nav: NavHostController, model: AskViewModel = viewModel(fa
         }
     }
     GateHost(model.gate, nav, { model.gate = null }, model::manual, toPhoto = false)
+}
+
+/** Повреждённый черновик: прочитать его нечем, можно начать заново или удалить. */
+@Composable
+internal fun LostRoute(nav: NavHostController, draft: Long?) {
+    val app = LocalContext.current.applicationContext as ChaiApplication
+    val scope = rememberCoroutineScope()
+    val ai = rememberAi() ?: return
+    var gate by rememberSaveable { mutableStateOf<AiGate?>(null) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    val manual: () -> Unit = { nav.navigate("form") { popUpTo(LOST) { inclusive = true } } }
+    BrokenDraftScreen(
+        stringResource(R.string.new_tea),
+        withAi = ai.connected && ai.prefs.on,
+        onPhoto = {
+            scope.launch {
+                val now = app.ai.gate()
+                if (now == AiGate.Open) nav.navigate("ask?camera=1") { popUpTo(LOST) { inclusive = true } } else gate = now
+            }
+        },
+        onManual = manual,
+        onDelete = { deleting = true },
+    )
+    if (deleting) {
+        ChaiSheet({ deleting = false }) {
+            SheetTitle(stringResource(R.string.draft_broken), stringResource(R.string.draft_broken_text))
+            DangerChoice(stringResource(R.string.keep), stringResource(R.string.delete), onStay = { deleting = false }) {
+                deleting = false
+                draft?.let { app.background.launchUnit { app.repository.deleteDraft(it) } }
+                nav.close()
+            }
+        }
+    }
+    GateHost(gate, nav, { gate = null }, onManual = manual, toPhoto = true)
 }
 
 /** Камера и галерея для одного экрана. */

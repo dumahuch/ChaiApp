@@ -349,7 +349,7 @@ private fun DraftCard(draft: DraftItem, photo: (String) -> File, onClick: () -> 
                     }
                 }
             },
-            right = { Text(stringResource(if (draft.broken) R.string.delete else R.string.draft_continue), style = ChaiType.strong, color = ChaiColors.accentInk) },
+            right = { Text(stringResource(if (draft.broken) R.string.draft_open else R.string.draft_continue), style = ChaiType.strong, color = ChaiColors.accentInk) },
         )
     }
 }

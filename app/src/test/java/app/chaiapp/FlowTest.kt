@@ -284,13 +284,16 @@ class FlowTest {
         val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as ChaiApplication
         runBlocking { app.repository.saveDraft(null, "битый") }
         tap("Черновик не открывается")
+        // Без ключа ИИ вместо снимка предлагается форма
+        waitFor("Черновик не открылся")
+        rule.onNodeWithText("Заполнить вручную").assertIsDisplayed()
+        tap("Удалить черновик")
         waitFor("Запись повредилась, прочитать её не получится. Удалить черновик?")
         tap("Оставить")
         waitGone("Запись повредилась, прочитать её не получится. Удалить черновик?")
-        tap("Черновик не открывается")
+        tap("Удалить черновик")
         waitFor("Оставить")
-        // То же слово есть на самой карточке черновика: нажимаем кнопку шторки
-        rule.onNode(hasText("Удалить") and hasClickAction() and !hasText("Черновик не открывается")).performClick()
+        tap("Удалить")
         waitFor("Полка пустая")
     }
 

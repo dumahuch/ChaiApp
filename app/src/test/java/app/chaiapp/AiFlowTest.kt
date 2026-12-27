@@ -2,8 +2,9 @@ package app.chaiapp
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.os.Looper
 import android.content.Intent
+import android.os.Looper
+import android.provider.MediaStore
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -17,20 +18,20 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.lifecycle.SavedStateHandle
 import app.chaiapp.core.ai.AiError
 import app.chaiapp.core.ai.AiResult
 import app.chaiapp.core.data.AiPay
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.feature.ai.AiDesk
 import app.chaiapp.feature.ai.AiKeeper
+import app.chaiapp.feature.ask.AskViewModel
 import app.chaiapp.feature.form.AskData
 import app.chaiapp.feature.form.Field
 import app.chaiapp.feature.form.FormState
 import java.io.File
-import app.chaiapp.feature.ask.AskViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -45,8 +46,8 @@ import org.junit.Test
 import org.junit.rules.ExternalResource
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -216,6 +217,19 @@ class AiFlowTest {
         until { model.draftId != null }
         assertNotEquals("новый черновик", broken, model.draftId)
         assertEquals("прежний не тронут", "битый", runBlocking { app.repository.draft(broken)?.form })
+    }
+
+    @Test
+    fun brokenDraftOnTheShelfOffersAPhotoAndStays() {
+        connected()
+        val broken = runBlocking { app.repository.saveDraft(null, "битый") }
+        tap("Черновик не открывается")
+        waitFor("Черновик не открылся")
+        tap("Сфото\u00ADграфи\u00ADровать заново")
+        waitFor("Снять упаковку")
+        until { shadowOf(rule.activity).peekNextStartedActivityForResult()?.intent?.action == MediaStore.ACTION_IMAGE_CAPTURE }
+        assertEquals("прежний не тронут", "битый", runBlocking { app.repository.draft(broken)?.form })
+        assertEquals(0, ai.cards.get())
     }
 
     @Test

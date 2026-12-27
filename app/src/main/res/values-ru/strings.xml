@@ -114,6 +114,8 @@
     <string name="draft_broken">Черновик не открывается</string>
     <string name="draft_broken_caption">Запись повредилась</string>
     <string name="draft_broken_text">Запись повредилась, прочитать её не получится. Удалить черновик?</string>
+    <string name="draft_open">Открыть</string>
+    <string name="draft_delete">Удалить черновик</string>
     <string name="diary_empty">Дневник пустой</string>
     <string name="diary_empty_text">Завари чай, и запись появится сама</string>
     <string name="quick_title">Что завариваем?</string>
@@ -795,6 +797,8 @@
     <string name="err_lost_picture">Кролик щурится на чайный лист</string>
     <string name="err_draft">Черновик не открылся</string>
     <string name="err_draft_text">Деньги не списаны. Фото и записи из него достать не получилось. Сфотографируй чай ещё раз, и ИИ заполнит карточку</string>
+    <string name="err_draft_gone_text">Фото и записи из него достать не получилось. Сфотографируй чай ещё раз, и ИИ заполнит карточку</string>
+    <string name="err_draft_gone_manual">Фото и записи из него достать не получилось. Карточку придётся заполнить заново</string>
     <string name="err_draft_picture">Кот запутался в порванной обёртке</string>
     <!-- \u00AD: где переносить на кнопке при крупном шрифте -->
     <string name="err_new_shot">Сфото\u00ADграфи\u00ADровать заново</string>

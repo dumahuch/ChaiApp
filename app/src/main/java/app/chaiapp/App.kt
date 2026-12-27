@@ -225,7 +225,11 @@ fun ChaiApp(openTimer: Boolean, onTimerOpened: () -> Unit, shared: String? = nul
                     CONNECT,
                     arguments = listOf(navArgument("only") { nullable = true }, navArgument("after") { nullable = true }, navArgument("link") { nullable = true }),
                 ) { ConnectRoute(nav, toPhoto = it.arguments?.getString("after") == "photo", link = it.arguments?.getString("link").orEmpty()) }
-                composable(ASK, arguments = listOf(navArgument("draft") { nullable = true }, navArgument("link") { nullable = true })) { AskRoute(nav) }
+                composable(
+                    ASK,
+                    arguments = listOf(navArgument("draft") { nullable = true }, navArgument("link") { nullable = true }, navArgument("camera") { nullable = true }),
+                ) { AskRoute(nav, camera = it.arguments?.getString("camera") != null) }
+                composable(LOST, arguments = listOf(navArgument("draft") { nullable = true })) { LostRoute(nav, it.arguments?.getString("draft")?.toLongOrNull()) }
                 if (BuildConfig.DEBUG) {
                     composable(STAND) { StandRoute(nav) }
                     composable(PROBE) { ProbeScreen(onBack = { nav.close() }) }
@@ -584,7 +588,6 @@ private fun HomeRoute(nav: NavHostController, entry: SavedStateHandle, model: Ho
     val app = LocalContext.current.applicationContext as ChaiApplication
     var adding by rememberSaveable { mutableStateOf(false) }
     var gate by rememberSaveable { mutableStateOf<AiGate?>(null) }
-    var broken by rememberSaveable { mutableStateOf<Long?>(null) }
     HomeScreen(
         ui, model.typed, model.repository.photos::file, now,
         ShelfActions(
@@ -592,7 +595,13 @@ private fun HomeRoute(nav: NavHostController, entry: SavedStateHandle, model: Ho
             onTea = { nav.open("card/$it") },
             onDraft = { id ->
                 val draft = ui.drafts.firstOrNull { it.id == id }
-                if (draft?.broken == true) broken = id else nav.open(if (draft?.asking == true) "ask?draft=$id" else "form?draft=$id")
+                nav.open(
+                    when {
+                        draft?.broken == true -> "lost?draft=$id"
+                        draft?.asking == true -> "ask?draft=$id"
+                        else -> "form?draft=$id"
+                    },
+                )
             },
             onFilter = model::setFilter,
             onQuery = model::setQuery,
@@ -623,15 +632,6 @@ private fun HomeRoute(nav: NavHostController, entry: SavedStateHandle, model: Ho
                     nav.open("form")
                 },
             )
-        }
-    }
-    broken?.let { id ->
-        ChaiSheet({ broken = null }) {
-            SheetTitle(stringResource(R.string.draft_broken), stringResource(R.string.draft_broken_text))
-            DangerChoice(stringResource(R.string.keep), stringResource(R.string.delete), onStay = { broken = null }) {
-                broken = null
-                model.deleteDraft(id)
-            }
         }
     }
     GateHost(gate, nav, { gate = null }, onManual = { nav.open("form") }, toPhoto = true)

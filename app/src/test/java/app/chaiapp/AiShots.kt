@@ -27,6 +27,7 @@ import app.chaiapp.feature.ai.TopUpSheet
 import app.chaiapp.feature.ask.AddSheet
 import app.chaiapp.feature.ask.AskActions
 import app.chaiapp.feature.ask.AskScreen
+import app.chaiapp.feature.ask.BrokenDraftScreen
 import app.chaiapp.feature.ask.ErrorScreen
 import app.chaiapp.feature.ask.PictureSheet
 import app.chaiapp.feature.ask.WaitScreen
@@ -104,6 +105,11 @@ class AiShots : Shots() {
     @Test
     fun errors() = AiError.entries.forEach { error ->
         shoot("ask-error-$error", on = if (error == AiError.Limit || error == AiError.LostDraft) windows.keys else setOf("phone")) { ErrorScreen("Лао Ча Тоу", error, {}, R.string.add_manual, {}) }
+    }
+
+    @Test
+    fun brokenDraft() = listOf(true, false).forEach { withAi ->
+        shoot("draft-broken-${if (withAi) "ai" else "manual"}", on = windows.keys) { BrokenDraftScreen("Новый чай", withAi, {}, {}, {}) }
     }
 
     @Test

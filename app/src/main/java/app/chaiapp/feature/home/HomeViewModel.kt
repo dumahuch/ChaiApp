@@ -55,7 +55,7 @@ sealed interface ShelfFilter {
     }
 }
 
-/** [asking]: карточки ещё нет, есть только снимки для ИИ. [broken]: запись не разобрать, её можно только удалить. */
+/** [asking]: карточки ещё нет, есть только снимки для ИИ. [broken]: запись не разобрать, начать заново или удалить. */
 data class DraftItem(val id: Long, val name: String, val type: TeaType?, val photo: String?, val asking: Boolean = false, val broken: Boolean = false)
 
 data class ShelfUi(
@@ -154,10 +154,6 @@ class HomeViewModel(app: Application, val repository: TeaRepository, private val
     fun setQuery(value: String) {
         typed = value
         saved["query"] = value
-    }
-
-    fun deleteDraft(id: Long) {
-        viewModelScope.launch { repository.deleteDraft(id) }
     }
 
     fun setSort(order: SortOrder) {

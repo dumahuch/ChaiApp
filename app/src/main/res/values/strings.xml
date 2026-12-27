@@ -114,6 +114,8 @@
     <string name="draft_broken">This draft won’t open</string>
     <string name="draft_broken_caption">The record is damaged</string>
     <string name="draft_broken_text">The record is damaged and can’t be read. Delete the draft?</string>
+    <string name="draft_open">Open</string>
+    <string name="draft_delete">Delete draft</string>
     <string name="diary_empty">The diary is empty</string>
     <string name="diary_empty_text">Brew some tea and an entry will appear</string>
     <string name="quick_title">What are we brewing?</string>
@@ -769,6 +771,8 @@
     <string name="err_lost_picture">A rabbit squinting at a tea leaf</string>
     <string name="err_draft">The draft won’t open</string>
     <string name="err_draft_text">You haven’t been charged. Its photos and notes are out of reach. Snap the tea again and the AI will fill in the card</string>
+    <string name="err_draft_gone_text">Its photos and notes are out of reach. Snap the tea again and the AI will fill in the card</string>
+    <string name="err_draft_gone_manual">Its photos and notes are out of reach. The card will have to be filled in again</string>
     <string name="err_draft_picture">A cat tangled up in a torn wrapper</string>
     <string name="err_new_shot">Take a new photo</string>
     <string name="err_picture">A puzzled monkey</string>
