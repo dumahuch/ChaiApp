@@ -1,9 +1,9 @@
 package app.chaiapp.core.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -13,7 +13,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -22,19 +23,18 @@ import app.chaiapp.core.tea.GRAMS_RANGE
 import app.chaiapp.core.tea.VOLUME_RANGE
 import app.chaiapp.core.tea.Vessel
 import app.chaiapp.core.tea.parseNumber
-import app.chaiapp.core.theme.ChaiColors
 import app.chaiapp.core.theme.ChaiSpace
 
 private val Vessel.picture: Int
     get() = when (this) {
-        Vessel.Gaiwan -> R.drawable.vessel_gaiwan
-        Vessel.Yixing -> R.drawable.vessel_yixing
-        Vessel.Western -> R.drawable.vessel_western
+        Vessel.Gaiwan -> R.drawable.vessel_art_gaiwan
+        Vessel.Yixing -> R.drawable.vessel_art_yixing
+        Vessel.Western -> R.drawable.vessel_art_western
     }
 
 /** Маленькая картинка посуды. Рядом всегда стоит её название, поэтому для незрячих она молчит. */
 @Composable
-fun VesselPicture(vessel: Vessel, size: Dp = 32.dp) = Icon(painterResource(vessel.picture), null, Modifier.size(size), tint = ChaiColors.ink)
+fun VesselPicture(vessel: Vessel, size: Dp = 32.dp) = Image(ImageBitmap.imageResource(vessel.picture), null, Modifier.size(size))
 
 /** В чём заваривать. [vessels]: только посуда, для способа которой есть время. */
 @Composable

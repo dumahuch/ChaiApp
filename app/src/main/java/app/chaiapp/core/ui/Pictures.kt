@@ -18,9 +18,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -64,7 +67,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.chaiapp.R
+import app.chaiapp.core.data.TeaFull
+import app.chaiapp.core.tea.JarLevel
 import app.chaiapp.core.tea.TeaType
+import app.chaiapp.core.tea.cakeStock
+import app.chaiapp.core.tea.jarLevel
+import app.chaiapp.core.tea.left
+import app.chaiapp.core.tea.packTotal
 import app.chaiapp.core.theme.ChaiColors
 import app.chaiapp.core.theme.ChaiPaint
 import app.chaiapp.core.theme.ChaiShape
@@ -117,11 +126,7 @@ private fun loadPhoto(context: Context, own: File?, ready: Int?, width: Int): Im
 @Composable
 fun TeaPhoto(type: TeaType?, own: File?, widthPx: Int, modifier: Modifier = Modifier, description: String? = null, alignment: Alignment = Alignment.TopCenter) {
     val ready = type?.readyPhoto()
-    val base = type?.colors?.dot ?: ChaiColors.ground
-    // Тип ещё не выбран: просто светлое место под фото
-    val bottom = if (type == null) ChaiColors.groundDeep else lerp(ChaiColors.surface, base, 0.34f)
-    val back = remember(bottom) { Brush.verticalGradient(listOf(ChaiColors.surfaceHigh, bottom)) }
-    Box(modifier.background(back)) {
+    Box(modifier.background(photoBack(type))) {
         if (own == null && ready == null) return@Box
         val context = LocalContext.current
         val key = "${own?.name ?: ready}/$widthPx"
@@ -137,20 +142,68 @@ fun TeaPhoto(type: TeaType?, own: File?, widthPx: Int, modifier: Modifier = Modi
     }
 }
 
+/** Подкраска под фото. Тип ещё не выбран: просто светлое место. */
+@Composable
+private fun photoBack(type: TeaType?): Brush {
+    val bottom = if (type == null) ChaiColors.groundDeep else lerp(ChaiColors.surface, type.colors.dot, 0.34f)
+    return remember(bottom) { Brush.verticalGradient(listOf(ChaiColors.surfaceHigh, bottom)) }
+}
+
+/**
+ * Пока ИИ рисует картинку чая, на её месте слонёнок с красками. [inset]: где его не заслонят
+ * кнопки и карточки. Кто зовёт, сначала смотрит, включены ли питомцы.
+ */
+@Composable
+fun PaintingElephant(type: TeaType?, inset: PaddingValues, modifier: Modifier = Modifier, description: String? = null) {
+    Box(modifier.background(photoBack(type))) {
+        Image(ImageBitmap.imageResource(R.drawable.elephant_paints), description, Modifier.fillMaxSize().padding(inset), contentScale = ContentScale.Fit)
+    }
+}
+
 /** На широком окне от снимка видна полоса: берём ту, где чай и пиала. */
 val WideAlignment: Alignment = BiasAlignment(0f, -0.2f)
 
 /** На квадратике видно сам чай, а не край стола. */
 val ThumbAlignment: Alignment = BiasAlignment(-0.12f, 0f)
 
-/** Блин: отломано столько, сколько выпито. [part] от 0 до 1. */
+/** Остаток рисунком: у блина отломано выпитое, в чайнице виден уровень. */
 @Composable
-fun CakePicture(part: Float, size: Dp, modifier: Modifier = Modifier) {
-    val cake = ImageBitmap.imageResource(R.drawable.tea_cake)
-    Canvas(modifier.size(size)) { drawCake(cake, part) }
+fun StockPicture(full: TeaFull) {
+    if (!full.tea.type.cake) {
+        val level = jarLevel(if (full.packTotal > 0) full.left / full.packTotal else 0.0)
+        return JarPicture(level, 48.dp)
+    }
+    val cake = cakeStock(full.packs)
+    if (cake == null) return Still(R.drawable.tea_cake_paper, Modifier.size(CakeSize))
+    // Запас маленьким рядом, чуть заезжая на большой
+    Row(horizontalArrangement = Arrangement.spacedBy(-ChaiSpace.s6), verticalAlignment = Alignment.Bottom) {
+        if (cake.part >= UNTOUCHED) {
+            Still(R.drawable.tea_cake_wrapped, Modifier.size(CakeSize))
+        } else {
+            CakePicture(cake.part.toFloat(), full.tea.type == TeaType.Sheng, CakeSize)
+        }
+        if (cake.spare) Still(R.drawable.tea_cake_wrapped, Modifier.size(44.dp))
+    }
 }
 
-private fun DrawScope.drawCake(cake: ImageBitmap, part: Float) {
+private val CakeSize = 76.dp
+
+/** Блин, от которого ещё не отламывали, лежит в обёртке. */
+private const val UNTOUCHED = 0.999
+
+@Composable
+private fun Still(@DrawableRes picture: Int, modifier: Modifier) {
+    Image(ImageBitmap.imageResource(picture), null, modifier)
+}
+
+/** Блин: отломано столько, сколько выпито. [part] от 0 до 1. */
+@Composable
+private fun CakePicture(part: Float, sheng: Boolean, size: Dp) {
+    val cake = ImageBitmap.imageResource(if (sheng) R.drawable.tea_cake_sheng else R.drawable.tea_cake)
+    Canvas(Modifier.size(size)) { drawCake(cake, part, sheng) }
+}
+
+private fun DrawScope.drawCake(cake: ImageBitmap, part: Float, sheng: Boolean) {
     val u = size.width / 100f
     fun image() = drawImage(cake, dstOffset = IntOffset.Zero, dstSize = IntSize(size.width.toInt(), size.height.toInt()))
     if (part >= 0.985f) return image()
@@ -183,7 +236,7 @@ private fun DrawScope.drawCake(cake: ImageBitmap, part: Float) {
             b.forEach { lineTo(it.x, it.y) }
         }
         clipPath(Path().apply { addOval(Rect(Offset(50 * u, 50 * u), 46 * u)) }) {
-            drawPath(edge, ChaiPaint.cakeEdge, alpha = 0.55f, style = Stroke(3 * u))
+            drawPath(edge, if (sheng) ChaiPaint.shengEdge else ChaiPaint.cakeEdge, alpha = 0.55f, style = Stroke(3 * u))
         }
     }
     if (part < 0.95f) {
@@ -193,32 +246,23 @@ private fun DrawScope.drawCake(cake: ImageBitmap, part: Float) {
             val w = (1.4f + i % 3 * 0.6f) * u
             val h = (1f + i % 2 * 0.4f) * u
             val center = Offset((50 + r * cos(q)) * u, (50 + r * sin(q)) * u)
-            drawOval(if (i % 2 == 1) ChaiPaint.crumbDark else ChaiPaint.crumbLight, center - Offset(w, h), Size(w * 2, h * 2))
+            val dark = if (sheng) ChaiPaint.shengCrumbDark else ChaiPaint.crumbDark
+            val light = if (sheng) ChaiPaint.shengCrumbLight else ChaiPaint.crumbLight
+            drawOval(if (i % 2 == 1) dark else light, center - Offset(w, h), Size(w * 2, h * 2))
         }
     }
 }
 
 /** Стеклянная чайница: уровень листа это остаток. */
 @Composable
-fun JarPicture(part: Float, width: Dp, modifier: Modifier = Modifier) {
-    val empty = ImageBitmap.imageResource(R.drawable.jar_empty)
-    val full = ImageBitmap.imageResource(R.drawable.jar_full)
-    Canvas(modifier.width(width).aspectRatio(empty.width.toFloat() / empty.height)) {
-        val target = IntSize(size.width.toInt(), size.height.toInt())
-        drawImage(empty, dstSize = target)
-        if (part > 0) {
-            val level = 95.4f - 71.5f * part.coerceAtMost(1f)
-            val x = floatArrayOf(0f, 20f, 38f, 55f, 72f, 88f, 100f)
-            val q = floatArrayOf(0f, -1.6f, -0.2f, -2f, -0.4f, -1.4f, -0.1f)
-            val leaf = Path().apply {
-                moveTo(0f, size.height)
-                x.forEachIndexed { i, px -> lineTo(px / 100 * size.width, (level + q[i]) / 100 * size.height) }
-                lineTo(size.width, size.height)
-                close()
-            }
-            clipPath(leaf) { drawImage(full, dstSize = target) }
-        }
+private fun JarPicture(level: JarLevel, width: Dp) {
+    val picture = when (level) {
+        JarLevel.Full -> R.drawable.jar_full
+        JarLevel.Half -> R.drawable.jar_half
+        JarLevel.Low -> R.drawable.jar_low
+        JarLevel.Empty -> R.drawable.jar_empty
     }
+    Still(picture, Modifier.width(width).aspectRatio(360f / 562f))
 }
 
 /** Пиала с настоем: от пролива к проливу он светлеет. */

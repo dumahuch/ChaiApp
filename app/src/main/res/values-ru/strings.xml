@@ -82,6 +82,7 @@
     <string name="vessel_western">Чайник или кружка</string>
     <string name="vessel_title">Посуда и способ</string>
     <string name="vessel_plan">В чём завариваешь</string>
+    <string name="vessel_advised">Советуем: %1$s</string>
     <string name="vessel_gongfu_about">Гунфу: много листа, мало воды, короткие проливы</string>
     <string name="vessel_western_about">По-европейски: мало листа, много воды, настаивать минутами</string>
     <string name="water_shrimp">«креветочьи глаза»</string>
@@ -271,6 +272,7 @@
     <string name="timer_skip">Пропустить</string>
     <string name="timer_another">Ещё пролив</string>
     <string name="timer_finish">Закончить</string>
+    <string name="finish_title">Чаепитие окончено</string>
     <string name="timer_less">− 5 с</string>
     <string name="timer_more">+ 5 с</string>
     <string name="timer_pour_out">Готово, сливай</string>

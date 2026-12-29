@@ -165,12 +165,21 @@ class FlowTest {
         waitFor("Пролив 3 из 9")
         tap("Закончить")
 
+        // Из окна «Назад» ведёт к таймеру
+        waitFor("Чаепитие окончено")
+        Espresso.pressBack()
+        waitGone("Чаепитие окончено")
+        waitFor("Пролив 3 из 9")
+        tap("Закончить")
+        tap("Оценить")
+
         // «Ещё завариваю» и обратно
         waitFor("Как тебе чай?")
         rule.onNodeWithText("Сохранить в дневник").assertIsNotEnabled()
         Espresso.pressBack()
         waitFor("Пролив 3 из 9")
         tap("Закончить")
+        tap("Оценить")
         waitFor("Как тебе чай?")
         field("Заметка").performScrollTo().performTextInput("Какао")
         rule.onNodeWithContentDescription("4 из 5, вкусно").performScrollTo().performClick()
@@ -198,6 +207,7 @@ class FlowTest {
         rule.activityRule.scenario.recreate()
         waitFor("Готово, сливай")
         tap("Закончить")
+        waitFor("Чаепитие окончено")
         tap("Оценить позже")
         waitFor("Записано. Оценить можно в дневнике")
         tap("Оценить")
@@ -222,6 +232,7 @@ class FlowTest {
         tap("Старт")
         pass(11)
         tap("Закончить")
+        tap("Оценить")
         waitFor("Как тебе чай?")
         rule.onNodeWithContentDescription("5 из 5, отлично").performScrollTo().performClick()
         tap("Сохранить в дневник")

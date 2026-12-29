@@ -2,10 +2,13 @@ package app.chaiapp
 
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
@@ -23,14 +26,17 @@ import app.chaiapp.core.data.Tweak
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.tea.Vessel
 import app.chaiapp.core.theme.ChaiColors
+import app.chaiapp.core.theme.ChaiSpace
 import app.chaiapp.core.theme.ChaiTheme
 import app.chaiapp.core.ui.LocalPets
 import app.chaiapp.core.ui.SheetBody
 import app.chaiapp.core.ui.SheetHandle
+import app.chaiapp.core.ui.StockPicture
 import app.chaiapp.core.ui.VesselSheet
 import app.chaiapp.core.ui.numberText
 import app.chaiapp.feature.brew.BrewClock
 import app.chaiapp.feature.brew.BrewSession
+import app.chaiapp.feature.brew.FinishSheet
 import app.chaiapp.feature.brew.Phase
 import app.chaiapp.feature.brew.RingSheet
 import app.chaiapp.feature.brew.StepKind
@@ -47,6 +53,7 @@ import app.chaiapp.feature.diary.LogScreen
 import app.chaiapp.feature.diary.dayOf
 import app.chaiapp.feature.form.Field
 import app.chaiapp.feature.form.FormActions
+import app.chaiapp.feature.form.FormAi
 import app.chaiapp.feature.form.FormScreen
 import app.chaiapp.feature.form.FormState
 import app.chaiapp.feature.form.LeaveSheet
@@ -168,8 +175,8 @@ abstract class Shots {
         Samples.brews(now).mapIndexed { i, (tea, brew) -> BrewFull(brew.copy(id = i + 1L), teas[tea].tea) }
 
     @Composable
-    protected fun Card(full: TeaFull, clock: String? = null, brews: List<Brew> = emptyList()) =
-        CardScreen(full, "€", { File(it) }, now, CardActions(), clock?.let { { it } }, brews = brews)
+    protected fun Card(full: TeaFull, clock: String? = null, brews: List<Brew> = emptyList(), drawing: Boolean = false) =
+        CardScreen(full, "€", { File(it) }, now, CardActions(), clock?.let { { it } }, brews = brews, drawing = drawing)
 
     @Composable
     protected fun Form(form: FormState) = FormScreen(form, "€", { File(it) }, false, null, {}, FormActions(), shops = listOf("Чайная лавка", "Moychay", "Yunnan Sourcing"))
@@ -305,11 +312,28 @@ class DiaryShots : Shots() {
 
     @Test
     fun sheetRing() = shoot("sheet-ring", on = setOf("phone", "narrow", "wide")) { Sheet { RingSheet({}, {}) } }
+
+    @Test
+    fun sheetFinish() = shoot("sheet-finish", on = setOf("phone", "narrow", "wide")) { Sheet { FinishSheet({}, {}) } }
 }
 
 class CardShots : Shots() {
     @Test
     fun card() = shoot("card") { Card(Samples.teas(now)[0]) }
+
+    @Test
+    fun painting() = shoot("card-painting", english = false) { Card(Samples.teas(now)[0], drawing = true) }
+
+    /** Все рисунки остатка разом: блин в обёртке, начатый с запасом, шен, выпитый, чайница по уровням. */
+    @Test
+    fun stock() {
+        val teas = Samples.teas(now)
+        fun of(index: Int, vararg left: Double) = teas[index].let { full -> full.copy(packs = left.map { full.packs[0].copy(grams = 100.0, left = it) }) }
+        val all = listOf(of(0, 100.0), of(0, 62.0), of(0, 62.0, 100.0), of(6, 40.0), of(0, 0.0), of(3, 90.0), of(3, 55.0), of(3, 9.0), of(3, 0.0))
+        shoot("stock", english = false, on = setOf("phone")) {
+            Column(Modifier.padding(ChaiSpace.s4), verticalArrangement = Arrangement.spacedBy(ChaiSpace.s2)) { all.forEach { StockPicture(it) } }
+        }
+    }
 
     @Test
     fun longWithDiary() {
@@ -328,6 +352,19 @@ class CardShots : Shots() {
 }
 
 class FormShots : Shots() {
+    /** После ИИ: пока рисуется картинка, на её месте слонёнок, под посудой совет. */
+    @Test
+    fun painting() = shoot("form-painting", on = setOf("phone", "narrow", "wide")) {
+        val filled = FormState().withType(TeaType.Red, format).with(Field.Name, "Дянь Хун").with(Field.BestVessel, "Гайвань")
+        FormScreen(filled.copy(ai = setOf(Field.BestVessel)), "€", { File(it) }, false, null, {}, FormActions(), FormAi(connected = true, draws = true, drawing = true))
+    }
+
+    @Test
+    fun advised() = shootLong("form-advised") {
+        val filled = FormState().withType(TeaType.Red, format).with(Field.BestVessel, "Исинский чайник")
+        Form(filled.copy(ai = setOf(Field.BestVessel)))
+    }
+
     @Test
     fun long() {
         val wrong = FormState.edit(Samples.teas(now)[0], format).with(Field.Gongfu, "10, 9000").with(Field.TempMin, "99").checkedAll()

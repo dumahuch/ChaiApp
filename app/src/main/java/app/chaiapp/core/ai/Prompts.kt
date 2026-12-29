@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /*
- * Промпты. Источник: claude/ai-info-prompt.md (версия 6) и claude/ai-photo-prompt.md (версия 6) в проекте.
+ * Промпты. Источник: claude/ai-info-prompt.md (версия 6) и claude/ai-photo-prompt.md (версия 8) в проекте.
  * Меняешь здесь, меняй и там. Перед выпуском с новым промптом: контрольный набор на стенде.
  */
 
@@ -199,7 +199,7 @@ Name: ${JSONObject.quote(request.name.ifBlank { "unknown" })}. Kind: ${request.t
 Put it ${place}on a small ceramic dish or a light tea tray, with a few loose pieces on the table. Natural variation, fine detail, matte texture, no identical copies, no plastic look.
 
 BREWED TEA
-A small porcelain cup with tea of the correct colour for this type: it is the only place in the image where tea liquid shows. Beside it, a porcelain gaiwan with its lid on. The lid sits down inside the rim, where a gaiwan lid belongs, almost level, knob pointing nearly straight up, slid just slightly to one side so that only a thin crescent-shaped slit stays open along the edge facing the camera. The lid rests with its whole weight on the porcelain: no air under its edge, nothing hovering, balancing or propped up. A hint of wet leaves in the slit is welcome but not required; never lift or tilt the lid to show them. The lid is never off the gaiwan, not lying beside it and not leaning against it, and the gaiwan must not look like a second cup of tea. Every object in the picture obeys gravity. A faint, barely visible wisp of steam.
+A small porcelain cup with tea of the correct colour for this type: it is the only place in the image where tea liquid shows. Beside it, a porcelain gaiwan, fully closed: the tea inside has just finished steeping and is ready. Its lid is one whole, unbroken round dome with a knob on top, sitting flat and centred inside the rim, level all the way round. No gap, no opening, no notch or cut-out in the lid, nothing of the inside visible, no leaves in or on the gaiwan. A faint, barely visible wisp of steam rises from the edge of the lid.
 
 LIGHT AND MOOD
 Quiet, calm and airy, like early morning in a mist. Soft diffused daylight from a window on the left, overcast sky, no direct sun, no hard shadows. High-key but not washed out: lifted shadows, the darkest tone in the whole image is a soft mid-dark, never pure black. Low contrast, gentle tonal transitions. The surface is a clean, light, matte material (pale stone, linen or light ash wood), not dark wood. The background is a very soft blur of pale haze, as if seen through a foggy window. No dark corners, no vignette.

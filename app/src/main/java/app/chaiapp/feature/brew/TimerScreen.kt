@@ -78,6 +78,7 @@ import app.chaiapp.core.ui.LeafSteps
 import app.chaiapp.core.ui.LocalPets
 import app.chaiapp.core.ui.LocalStill
 import app.chaiapp.core.ui.Pet
+import app.chaiapp.core.ui.SheetTitle
 import app.chaiapp.core.ui.SplitRow
 import app.chaiapp.core.ui.StainRing
 import app.chaiapp.core.ui.clockText
@@ -397,3 +398,12 @@ fun RingSheet(onAllow: () -> Unit, onSkip: () -> Unit) {
 }
 
 private const val STEP_SECONDS = 5
+
+/** Чаепитие окончено: оценить сейчас или потом. «Назад» и касание мимо возвращают к таймеру. */
+@Composable
+fun FinishSheet(onRate: () -> Unit, onLater: () -> Unit) {
+    SheetTitle(stringResource(R.string.finish_title))
+    ChaiButton(stringResource(R.string.timer_rate), onRate, Modifier.fillMaxWidth(), ChaiButtonKind.Second)
+    ChaiButton(stringResource(R.string.rate_later), onLater, Modifier.fillMaxWidth().padding(top = ChaiSpace.s3), ChaiButtonKind.Second)
+}
+

@@ -99,6 +99,26 @@ val TeaFull.left: Double get() = packs.sumOf { it.left }
 val TeaFull.brewsLeft: Int? get() = grams?.let { floor(left / it + 1e-6).toInt() }
 val TeaFull.isLow: Boolean get() = packTotal > 0 && (left <= 0 || brewsLeft.let { it != null && it < LOW_BREWS })
 
+/** Уровень в чайнице: рисунка четыре, границы из дизайн-кода. */
+enum class JarLevel { Full, Half, Low, Empty }
+
+fun jarLevel(part: Double): JarLevel = when {
+    part <= 0 -> JarLevel.Empty
+    part > 0.7 -> JarLevel.Full
+    part >= 0.3 -> JarLevel.Half
+    else -> JarLevel.Low
+}
+
+/** Блин, из которого пьют: сколько от него осталось и есть ли ещё один за ним. */
+data class CakeStock(val part: Double, val spare: Boolean)
+
+/** Null: блинов не осталось. Пьют из старой пачки первой, как в [consume]. */
+fun cakeStock(packs: List<Pack>): CakeStock? {
+    val current = packs.firstOrNull { it.left > 0 } ?: return null
+    val part = if (current.grams > 0) (current.left / current.grams).coerceAtMost(1.0) else 1.0
+    return CakeStock(part, packs.count { it.left > 0 } > 1)
+}
+
 /** Списать граммы: сначала из старых пачек. Опустевшие уходят, последняя остаётся всегда. */
 fun consume(packs: List<Pack>, grams: Double): List<Pack> {
     var rest = grams

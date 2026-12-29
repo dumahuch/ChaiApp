@@ -70,6 +70,11 @@ object ChaiPaint {
     val crumbLight = Color(0xFF7A553F)
     val cakeEdge = Color(0xFF2E1C12)
 
+    /** У шена излом и крошки зеленоватые. */
+    val shengCrumbDark = Color(0xFF5A5530)
+    val shengCrumbLight = Color(0xFF8C8A55)
+    val shengEdge = Color(0xFF33301A)
+
     /** К нему светлеет настой от пролива к проливу. */
     val brewPale = Color(0xFFD3995E)
     val glint = Color(0x4DFFFFFF)

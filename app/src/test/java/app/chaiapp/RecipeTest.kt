@@ -6,18 +6,22 @@ import app.chaiapp.core.data.SortOrder
 import app.chaiapp.core.data.TeaFull
 import app.chaiapp.core.data.TeaStatus
 import app.chaiapp.core.data.Tweak
+import app.chaiapp.core.tea.CakeStock
+import app.chaiapp.core.tea.JarLevel
 import app.chaiapp.core.tea.TeaGroup
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.tea.Vessel
 import app.chaiapp.core.tea.activeTweaks
 import app.chaiapp.core.tea.bestVessel
 import app.chaiapp.core.tea.brewsLeft
+import app.chaiapp.core.tea.cakeStock
 import app.chaiapp.core.tea.consume
 import app.chaiapp.core.tea.editLastPack
 import app.chaiapp.core.tea.grams
 import app.chaiapp.core.tea.gramsTweak
 import app.chaiapp.core.tea.infusions
 import app.chaiapp.core.tea.isLow
+import app.chaiapp.core.tea.jarLevel
 import app.chaiapp.core.tea.left
 import app.chaiapp.core.tea.parseNumber
 import app.chaiapp.core.tea.parseSeconds
@@ -241,5 +245,20 @@ class RecipeTest {
         fun at(day: Int, hour: Int) = LocalDateTime.of(2026, 12, day, hour, 0).atZone(zone).toInstant().toEpochMilli()
         assertEquals(1, daysSince(at(22, 23), at(23, 1), zone))
         assertEquals(0, daysSince(at(23, 1), at(23, 23), zone))
+    }
+
+    @Test
+    fun jarHasFourLevels() {
+        val levels = listOf(1.0, 0.71, 0.7, 0.3, 0.29, 0.01, 0.0).map(::jarLevel)
+        assertEquals(listOf(JarLevel.Full, JarLevel.Full, JarLevel.Half, JarLevel.Half, JarLevel.Low, JarLevel.Low, JarLevel.Empty), levels)
+    }
+
+    @Test
+    fun cakeShowsTheOneBeingDrunkAndTheSpare() {
+        fun pack(left: Double) = Pack(grams = 100.0, left = left)
+        assertEquals(CakeStock(1.0, false), cakeStock(listOf(pack(100.0))))
+        assertEquals(CakeStock(0.62, true), cakeStock(listOf(pack(62.0), pack(100.0))))
+        assertEquals(CakeStock(0.4, false), cakeStock(listOf(pack(0.0), pack(40.0))))
+        assertEquals(null, cakeStock(listOf(pack(0.0))))
     }
 }

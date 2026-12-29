@@ -1,6 +1,7 @@
 package app.chaiapp.feature.card
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,7 +78,6 @@ import app.chaiapp.core.theme.ChaiSpace
 import app.chaiapp.core.theme.ChaiType
 import app.chaiapp.core.theme.colors
 import app.chaiapp.core.ui.BowlPicture
-import app.chaiapp.core.ui.CakePicture
 import app.chaiapp.core.ui.ChaiButton
 import app.chaiapp.core.ui.ChaiButtonKind
 import app.chaiapp.core.ui.ChaiCard
@@ -88,7 +88,9 @@ import app.chaiapp.core.ui.DangerChoice
 import app.chaiapp.core.ui.DockButtonWidth
 import app.chaiapp.core.ui.DockScreen
 import app.chaiapp.core.ui.InfusionRow
-import app.chaiapp.core.ui.JarPicture
+import app.chaiapp.core.ui.LocalPets
+import app.chaiapp.core.ui.PaintingElephant
+import app.chaiapp.core.ui.StockPicture
 import app.chaiapp.core.ui.NumberSheet
 import app.chaiapp.core.ui.RowsOnlyPadding
 import app.chaiapp.core.ui.RowsPadding
@@ -153,6 +155,8 @@ fun CardScreen(
     brews: List<Brew> = emptyList(),
     /** Прежние продавцы: их предложит шторка новой пачки. */
     shops: List<String> = emptyList(),
+    /** ИИ ещё рисует картинку этого чая. */
+    drawing: Boolean = false,
 ) {
     val tea = full.tea
     val tint = tea.type.colors.tint
@@ -162,24 +166,29 @@ fun CardScreen(
 
     Box(Modifier.fillMaxSize().paper(tint)) {
         // Фото стоит на месте и гаснет, когда карточки наезжают на него
-        TeaPhoto(
-            tea.type,
-            tea.photo?.let(photo),
-            HERO_PX,
-            Modifier
-                .fillMaxWidth()
-                .height(if (low) 190.dp else if (isWideWindow()) 300.dp else 290.dp)
-                .graphicsLayer {
-                    alpha = (1f - scroll.value / 170.dp.toPx()).coerceIn(0f, 1f)
-                    compositingStrategy = CompositingStrategy.Offscreen
-                }
-                .drawWithContent {
-                    drawContent()
-                    val solid = ChaiColors.ink
-                    drawRect(Brush.verticalGradient(0.62f to solid, 1f to solid.copy(alpha = 0f)), blendMode = BlendMode.DstIn)
-                },
-            alignment = if (isWideWindow()) WideAlignment else Alignment.TopCenter,
-        )
+        val hero = Modifier
+            .fillMaxWidth()
+            .height(if (low) 190.dp else if (isWideWindow()) 300.dp else 290.dp)
+            .graphicsLayer {
+                alpha = (1f - scroll.value / 170.dp.toPx()).coerceIn(0f, 1f)
+                compositingStrategy = CompositingStrategy.Offscreen
+            }
+            .drawWithContent {
+                drawContent()
+                val solid = ChaiColors.ink
+                drawRect(Brush.verticalGradient(0.62f to solid, 1f to solid.copy(alpha = 0f)), blendMode = BlendMode.DstIn)
+            }
+        if (drawing && LocalPets.current) {
+            // Низ фото закрыт карточками, верх строкой состояния телефона
+            PaintingElephant(
+                tea.type,
+                PaddingValues(top = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() + ChaiSpace.s2, bottom = 76.dp),
+                hero,
+                stringResource(R.string.drawing),
+            )
+        } else {
+            TeaPhoto(tea.type, tea.photo?.let(photo), HERO_PX, hero, alignment = if (isWideWindow()) WideAlignment else Alignment.TopCenter)
+        }
         val brew = clock?.let { stringResource(R.string.to_timer_time, it()) } ?: stringResource(R.string.brew)
         DockScreen(dock = { ChaiButton(brew, actions.onBrew, DockButtonWidth.tourAnchor("brew", 28.dp), icon = R.drawable.ic_cup) }) { bottom ->
             Column(
@@ -334,11 +343,10 @@ private fun recipeText(full: TeaFull): String? {
 private fun StockCard(full: TeaFull, now: Long, onPack: () -> Unit, onArchive: () -> Unit) {
     val tea = full.tea
     val left = full.left
-    val part = (left / full.packTotal).toFloat()
     val brews = full.brewsLeft
     ChaiCard(Modifier.tourAnchor("stock"), tint = tea.type.colors.tint, padding = PaddingValues(horizontal = ChaiSpace.s5, vertical = 14.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s4), verticalAlignment = Alignment.CenterVertically) {
-            if (tea.type.cake && left > 0) CakePicture(part, 72.dp) else JarPicture(part, 56.dp)
+            StockPicture(full)
             Column {
                 Text(
                     if (left <= 0) stringResource(R.string.stock_none) else stringResource(R.string.stock_left, gramsText(left), numberText(full.packTotal)),

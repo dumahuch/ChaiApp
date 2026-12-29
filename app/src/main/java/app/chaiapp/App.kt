@@ -73,6 +73,7 @@ import app.chaiapp.core.ui.isLowWindow
 import app.chaiapp.core.ui.numberText
 import app.chaiapp.core.ui.secondsText
 import app.chaiapp.feature.ai.AiGate
+import app.chaiapp.feature.ai.AiTarget
 import app.chaiapp.feature.ai.AskState
 import app.chaiapp.feature.ask.AddSheet
 import app.chaiapp.feature.ask.ErrorFix
@@ -81,6 +82,7 @@ import app.chaiapp.feature.ask.WaitScreen
 import app.chaiapp.feature.brew.BrewNote
 import app.chaiapp.feature.brew.BrewOpening
 import app.chaiapp.feature.brew.BrewSession
+import app.chaiapp.feature.brew.FinishSheet
 import app.chaiapp.feature.brew.Brewing
 import app.chaiapp.feature.brew.PreviewPlayer
 import app.chaiapp.feature.brew.RingSheet
@@ -658,6 +660,8 @@ private fun CardRoute(nav: NavHostController, addPack: Boolean, model: CardViewM
     val now = rememberNow()
     var open by rememberSaveable { mutableStateOf<Long?>(null) }
     val shops by model.shops.collectAsStateWithLifecycle()
+    val app = context.applicationContext as ChaiApplication
+    val painting by app.ai.drawing.collectAsStateWithLifecycle()
     CardScreen(
         full, ui.currency, model::photo, now,
         CardActions(
@@ -703,6 +707,7 @@ private fun CardRoute(nav: NavHostController, addPack: Boolean, model: CardViewM
         addPack = addPack,
         brews = ui.brews,
         shops = shops,
+        drawing = AiTarget.Card(full.tea.id) in painting,
     )
     RecordSheet(ui.brews.firstOrNull { it.id == open }?.let { BrewFull(it, full.tea) }, now, fromTea = true, nav) { open = null }
 }
@@ -721,12 +726,15 @@ private fun TimerRoute(nav: NavHostController) {
     var last by remember { mutableStateOf<BrewSession?>(null) }
     session?.let { last = it }
     var asking by rememberSaveable { mutableStateOf(false) }
+    // Окно после «Закончить»; «позже» уже пишет в дневник, и пустая [session] не должна закрыть экран раньше
+    var finishing by rememberSaveable { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     val teaId = last?.teaId
     val tea by remember(teaId) { teaId?.let(app.repository::watchTea) ?: emptyFlow() }.collectAsStateWithLifecycle(null)
 
     LaunchedEffect(ready, session == null) {
         // Чаепития уже нет: например, оно само ушло в дневник
-        if (ready && session == null && nav.currentDestination?.route == TIMER) nav.close()
+        if (ready && session == null && !saving && nav.currentDestination?.route == TIMER) nav.close()
     }
     val latest by rememberUpdatedState(session)
     DisposableEffect(Unit) { onDispose { if ((context as? Activity)?.isChangingConfigurations != true) brewing.leave(latest) } }
@@ -754,16 +762,38 @@ private fun TimerRoute(nav: NavHostController) {
             },
             onAnother = brewing::another,
             onFinish = {
-                if (nav.currentDestination?.route != TIMER) {
+                if (nav.currentDestination?.route != TIMER || saving) {
                     // Второе касание, пока экран уже уходит
                 } else if (brewing.finish()) {
-                    nav.navigate("rate") { popUpTo(TIMER) { inclusive = true } }
+                    finishing = true
                 } else {
                     snack.show(resources.getString(R.string.brew_nothing))
                 }
             },
         ),
     )
+    if (finishing && session != null) {
+        ChaiSheet({ finishing = false }) {
+            FinishSheet(
+                onRate = {
+                    if (nav.currentDestination?.route == TIMER) {
+                        finishing = false
+                        nav.navigate("rate") { popUpTo(TIMER) { inclusive = true } }
+                    }
+                },
+                onLater = {
+                    if (!saving && nav.currentDestination?.route == TIMER) {
+                        saving = true
+                        finishing = false
+                        scope.launch {
+                            val full = brewing.record(0, brewing.session.value?.note.orEmpty())
+                            if (full != null) nav.brewSaved(full, rated = false, snack, resources) else nav.close()
+                        }
+                    }
+                },
+            )
+        }
+    }
     if (asking) {
         val answered = {
             asking = false
@@ -815,15 +845,7 @@ private fun RateRoute(nav: NavHostController, model: RateViewModel = viewModel(f
     // «Назад» ничего не теряет: новое чаепитие возвращается к таймеру, правка записи сохраняется
     BackHandler(isNew || model.changed) { if (isNew) brewMore() else saveEdit() }
     val record = { withRating: Boolean ->
-        model.record(withRating) { full ->
-            nav.toHome(Tab.Diary)
-            val done = resources.getString(if (withRating) R.string.brew_saved else R.string.brew_saved_unrated)
-            if (full.isLow && full.tea.status != TeaStatus.Gone) {
-                snack.show(resources.lowText(full), resources.getString(R.string.pack_new)) { nav.open("card/${full.tea.id}?pack=1") }
-            } else {
-                snack.show(done)
-            }
-        }
+        model.record(withRating) { full -> nav.brewSaved(full, withRating, snack, resources) }
     }
     RateScreen(
         subject, model.rating, model.note, model.canSave,
@@ -835,6 +857,16 @@ private fun RateRoute(nav: NavHostController, model: RateViewModel = viewModel(f
             onBrewMore = brewMore,
         ),
     )
+}
+
+/** Чаепитие записано: в дневник, а если чай кончается, то с напоминанием. */
+private fun NavHostController.brewSaved(full: TeaFull, rated: Boolean, snack: SnackController, resources: Resources) {
+    toHome(Tab.Diary)
+    if (full.isLow && full.tea.status != TeaStatus.Gone) {
+        snack.show(resources.lowText(full), resources.getString(R.string.pack_new)) { open("card/${full.tea.id}?pack=1") }
+    } else {
+        snack.show(resources.getString(if (rated) R.string.brew_saved else R.string.brew_saved_unrated))
+    }
 }
 
 /** «Лун Цзин»: осталось на 3 заварки. */

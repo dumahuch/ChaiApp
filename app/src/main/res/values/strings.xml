@@ -82,6 +82,7 @@
     <string name="vessel_western">Teapot or mug</string>
     <string name="vessel_title">Teaware and method</string>
     <string name="vessel_plan">What you brew in</string>
+    <string name="vessel_advised">We suggest: %1$s</string>
     <string name="vessel_gongfu_about">Gongfu: lots of leaf, little water, short infusions</string>
     <string name="vessel_western_about">Western: little leaf, lots of water, minutes of steeping</string>
     <string name="water_shrimp">“shrimp eyes”</string>
@@ -271,6 +272,7 @@
     <string name="timer_skip">Skip</string>
     <string name="timer_another">One more infusion</string>
     <string name="timer_finish">Finish</string>
+    <string name="finish_title">Tea session over</string>
     <string name="timer_less">− 5 s</string>
     <string name="timer_more">+ 5 s</string>
     <string name="timer_pour_out">Ready, pour it out</string>

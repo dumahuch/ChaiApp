@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -77,6 +78,7 @@ import app.chaiapp.core.ui.Keys
 import app.chaiapp.core.ui.LocalPets
 import app.chaiapp.core.ui.MoreNote
 import app.chaiapp.core.ui.NumberSheet
+import app.chaiapp.core.ui.PaintingElephant
 import app.chaiapp.core.ui.Pet
 import app.chaiapp.core.ui.PickRow
 import app.chaiapp.core.ui.RowsOnlyPadding
@@ -238,6 +240,8 @@ fun FormScreen(
                         if (form.fromScheme) MoreNote(stringResource(R.string.scheme_note), stringResource(R.string.scheme_note_more))
                     },
                 ) {
+                    // Что ИИ посоветовал для этого чая. Выбор посуды это не меняет
+                    val advised = form[Field.BestVessel].takeIf { Field.BestVessel in form.ai && it.isNotBlank() }
                     ChaiSelect(
                         stringResource(R.string.vessel_plan),
                         stringResource(form.shownVessel.label),
@@ -246,6 +250,7 @@ fun FormScreen(
                             keyboard.clearFocus()
                             sheet = FormSheet.Vessel
                         },
+                        hint = advised?.let { stringResource(R.string.vessel_advised, it.inSentence()) },
                         leading = { VesselPicture(form.shownVessel) },
                     )
                     val volume = stringResource(R.string.millilitres, form.volume)
@@ -451,8 +456,13 @@ private fun PhotoBlock(
                 .aspectRatio(1.6f)
                 .clip(ChaiShape.field),
         ) {
-            TeaPhoto(form.type, form.photo?.let(photo), 960, Modifier.fillMaxSize(), stringResource(R.string.photo_of_tea).takeUnless { empty })
-            if (empty) Box(Modifier.fillMaxSize().padding(1.dp).dashedFrame())
+            if (drawing && LocalPets.current) {
+                // Снизу кнопка своего фото: слонёнок сидит над ней
+                PaintingElephant(form.type, PaddingValues(top = ChaiSpace.s2, bottom = ChaiSize.touch + ChaiSpace.s2), Modifier.fillMaxSize())
+            } else {
+                TeaPhoto(form.type, form.photo?.let(photo), 960, Modifier.fillMaxSize(), stringResource(R.string.photo_of_tea).takeUnless { empty })
+                if (empty) Box(Modifier.fillMaxSize().padding(1.dp).dashedFrame())
+            }
             if (drawing) {
                 Text(
                     stringResource(R.string.drawing), style = ChaiType.caption, color = ChaiColors.ink,
@@ -488,6 +498,9 @@ private fun PhotoBlock(
         if (onDraw != null) ChaiButton(stringResource(R.string.redraw), onDraw, Modifier.offset(x = -ChaiSpace.s3), ChaiButtonKind.Text, enabled = !importing)
     }
 }
+
+/** Название посуды посреди фразы: русское пишется с маленькой, английское как есть. */
+private fun String.inSentence() = if (firstOrNull() in 'А'..'Я') replaceFirstChar { it.lowercase() } else this
 
 @Composable
 private fun missingText(form: FormState): String? {
