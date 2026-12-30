@@ -26,19 +26,19 @@ import app.chaiapp.core.ui.ChaiCard
 import app.chaiapp.core.ui.ChaiRow
 import app.chaiapp.core.ui.RowsOnlyPadding
 import app.chaiapp.core.ui.ScreenTitle
-import app.chaiapp.core.ui.paper
+import app.chaiapp.core.ui.fog
 
 /** Экран для проверок. Виден только в пробной сборке. */
 @Composable
 fun StandScreen(onFill: () -> Unit, onMany: () -> Unit, onClear: () -> Unit, onProbes: () -> Unit, control: String? = null, onControl: () -> Unit = {}) {
-    Box(Modifier.fillMaxSize().paper()) {
+    Box(Modifier.fillMaxSize().fog()) {
         Column(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .wrapContentWidth(Alignment.CenterHorizontally)
-                .widthIn(max = ChaiSize.contentMax)
+                .widthIn(max = ChaiSize.content)
                 .padding(ChaiSpace.s4),
             verticalArrangement = Arrangement.spacedBy(ChaiSpace.s3),
         ) {

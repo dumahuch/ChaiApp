@@ -11,7 +11,7 @@ foreach ($old in @('screenshots', 'ChaiApp.apk', 'build.log', 'lint.txt', 'tests
 }
 
 # Dropped from the project. Claude can write into this folder but not delete from it.
-foreach ($gone in @('app\src\debug\AndroidManifest.xml', 'app\src\main\java\app\chaiapp\feature\probe\ProbeViewModel.kt', 'app\src\main\res\drawable\vessel_gaiwan.xml', 'app\src\main\res\drawable\vessel_yixing.xml', 'app\src\main\res\drawable\vessel_western.xml')) {
+foreach ($gone in @('app\src\debug\AndroidManifest.xml', 'app\src\main\java\app\chaiapp\feature\probe\ProbeViewModel.kt', 'app\src\main\res\drawable\vessel_gaiwan.xml', 'app\src\main\res\drawable\vessel_yixing.xml', 'app\src\main\res\drawable\vessel_western.xml', 'app\src\main\java\app\chaiapp\AiRoutes.kt', 'app\src\main\res\drawable-nodpi\paper.webp', 'app\src\main\res\drawable\ic_calendar.xml', 'app\src\main\res\font\manrope_regular.ttf', 'app\src\main\res\font\manrope_semibold.ttf', 'app\src\main\res\font\source_serif_semibold.ttf')) {
     if (Test-Path $gone) { Remove-Item -Force $gone }
 }
 

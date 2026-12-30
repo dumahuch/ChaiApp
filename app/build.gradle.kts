@@ -73,6 +73,10 @@ android {
 // Снимки экранов пишутся при каждом прогоне тестов в app/build/screenshots
 tasks.withType<Test>().configureEach {
     systemProperty("roborazzi.test.record", "true")
+    // Быстрый просмотр: -Pquick снимает каждый экран один раз, на обычном телефоне
+    systemProperty("shots.quick", providers.gradleProperty("quick").isPresent.toString())
+    // Вид меняли нарочно: -Precord переписывает образцы в src/test/screens
+    systemProperty("shots.record", providers.gradleProperty("record").isPresent.toString())
     // Снимки держат много памяти: каждому набору тестов свой процесс
     setForkEvery(1)
     maxHeapSize = "1g"

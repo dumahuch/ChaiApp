@@ -5,13 +5,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Дизайн-код: свои цвета, размеры букв и скругления на экранах запрещены, всё из core/theme. */
+/** Дизайн-код: свои цвета, размеры и скругления на экранах запрещены, всё из core/theme. */
 class DesignRulesTest {
     private val forbidden = listOf(
         Regex("""\bColor\s*\(""") to "свой цвет",
         Regex("""\bColor\.(?!Transparent\b)[A-Z]\w*""") to "свой цвет",
         Regex("""\b\d+(\.\d+)?\.sp\b""") to "свой размер букв",
         Regex("""\bRoundedCornerShape\s*\(""") to "своё скругление",
+        Regex("""\b(?!0\.dp)\d+(\.\d+)?\.dp\b""") to "размер без имени",
     )
 
     @Test

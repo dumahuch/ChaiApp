@@ -5,6 +5,8 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Looper
 import android.provider.MediaStore
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -14,6 +16,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -91,11 +94,14 @@ class AiFlowTest {
     private val app get() = rule.activity.application as ChaiApplication
     private val secret = "test-0123456789-abcdef"
 
-    private fun waitFor(text: String) = try {
-        rule.waitUntil(10_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    private fun waitFor(text: String, part: Boolean = false) = try {
+        rule.waitUntil(10_000) { rule.onAllNodesWithText(text, substring = part).fetchSemanticsNodes().isNotEmpty() }
     } catch (e: Throwable) {
-        throw AssertionError("Не дождались: «$text»", e)
+        val seen = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).fetchSemanticsNodes()
+        throw AssertionError("Не дождались: «$text». На экране: ${seen.joinToString("; ") { it.config[SemanticsProperties.Text].joinToString(" / ") }}", e)
     }
+    private fun waitForPart(text: String) = waitFor(text, part = true)
+
     /** Модель вне экрана: её фоновую работу в главном потоке надо прокручивать самим. */
     private fun until(done: () -> Boolean) = rule.waitUntil(10_000) {
         shadowOf(Looper.getMainLooper()).idle()
@@ -122,7 +128,7 @@ class AiFlowTest {
         rule.onNodeWithText("Заполнить карточку").assertIsNotEnabled()
         field("Название, если на упаковке его нет").performScrollTo().performTextInput(name)
         Espresso.closeSoftKeyboard()
-        waitFor("Сервису ИИ уйдёт только то, что выше. Место съёмки из фото убираем")
+        waitForPart("Сервису ИИ уйдёт только то, что выше, без места съёмки.")
         tap("Заполнить карточку")
     }
 
@@ -146,7 +152,7 @@ class AiFlowTest {
         val clipboard = rule.activity.getSystemService(ClipboardManager::class.java)
         clipboard.setPrimaryClip(ClipData.newPlainText("key", secret))
         ai.keyError = AiError.BadKey
-        tap("Вставить скопированное")
+        tap("Вставить")
         waitFor("Последние знаки: cdef")
         tap("Проверить ключ")
         waitFor("Не подошёл. Скопируй ещё раз целиком, без пробелов")
@@ -161,9 +167,9 @@ class AiFlowTest {
         tap("Готово")
 
         waitFor("ИИ подключён")
-        waitFor("Картинка")
-        waitFor("≈ 4,00 $")
+        waitFor("Картинка в коллекции")
         field("Название, если на упаковке его нет").performScrollTo().performTextInput("Дянь Хун")
+        waitForPart("4,00 $")
         Espresso.closeSoftKeyboard()
         tap("Заполнить карточку")
         waitFor("Вспоминаю, как его заваривают")
@@ -258,7 +264,7 @@ class AiFlowTest {
         waitFor("Черновик, ещё не в коллекции")
         // Черновик открывает снова экран с фото, а не пустую форму
         tap("Дянь Хун")
-        waitFor("Картинка")
+        waitFor("Картинка в коллекции")
     }
 
     @Test
@@ -303,12 +309,13 @@ class AiFlowTest {
         }
         tap("Мой чай")
         waitFor("Изменить карточку")
-        rule.onNodeWithText("Изменить карточку").performScrollTo().performClick()
-        tap("Дозаполнить с ИИ")
+        rule.onNodeWithText("Изменить карточку").reach(rule).performClick()
+        waitFor("Дозаполнить с ИИ")
+        rule.onNodeWithText("Дозаполнить с ИИ").reach(rule).performClick()
         waitFor("Вспоминаю, как его заваривают")
         ai.card.complete(AiResult.Ok(FakeAi.ANSWER, 12_000))
         waitFor("Заполнено 4 поля. Проверь и сохрани")
-        rule.onNode(hasText("7, 8") and hasSetTextAction()).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription("2 пролив: 8 с. Вписать число").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("Сохранить").performClick()
         waitFor("Сохранено")
         waitFor("Мёд")
@@ -327,10 +334,9 @@ class AiFlowTest {
         rule.onNodeWithText("Заполнить карточку").assertIsEnabled()
 
         // Без снимка упаковки её предложить не из чего, а сам чай можно
-        rule.onNodeWithText("Картинка").performScrollTo().performClick()
-        waitFor("«С упаковкой» появится, когда снимешь упаковку")
-        tap("Только чай")
-        waitFor("Как обычно выглядит этот тип. Отдельный платный запрос")
+        rule.onNodeWithText("С упаковкой").assertDoesNotExist()
+        rule.onNodeWithText("Только чай").performScrollTo().performClick()
+        waitFor("ИИ нарисует, как обычно выглядит этот тип. Отдельный платный запрос")
         tap("Заполнить карточку")
         waitFor("Читаю страницу магазина")
         ai.card.complete(AiResult.Ok(FakeAi.ANSWER, 12_000))
@@ -338,10 +344,9 @@ class AiFlowTest {
         rule.waitUntil(10_000) { ai.pictures.get() == 1 }
         assertNull(ai.lastPicture!!.pack)
         // Сайт новый: приложение предлагает его адрес, но само не вписывает
+        rule.onNodeWithText("Покупка").reach(rule).performClick()
         waitFor("shop.example")
-        // Прокрутка до самой фишки ставит её под кнопку сохранения: берём строку ниже
-        field("Моя заметка").performScrollTo()
-        rule.onNodeWithText("shop.example").performClick()
+        rule.onNodeWithText("shop.example").reach(rule).performClick()
         rule.onNode(hasText("shop.example") and hasSetTextAction()).assertIsDisplayed()
     }
 

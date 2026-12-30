@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,7 +33,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import app.chaiapp.R
 import app.chaiapp.core.theme.ChaiColors
 import app.chaiapp.core.theme.ChaiShape
@@ -56,8 +56,8 @@ fun IconPicture(icon: AppIcon, size: Dp, selected: Boolean = false) {
         Modifier
             .size(size)
             .drawBehind {
-                val line = if (selected) 2.dp.toPx() else 1.dp.toPx()
-                val gap = if (selected) 3.dp.toPx() else 0f
+                val line = (if (selected) ChaiSize.stroke else ChaiSize.hairline).toPx()
+                val gap = if (selected) ChaiSize.stroke.toPx() else 0f
                 drawCircle(ring, this.size.minDimension / 2 + gap + line / 2, style = Stroke(line))
             }
             .clip(ChaiShape.pill)
@@ -94,7 +94,7 @@ fun ColumnScope.IconSheet(current: AppIcon, onSet: (AppIcon) -> Unit) {
                             verticalArrangement = Arrangement.spacedBy(ChaiSpace.s3),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            IconPicture(icon, ChaiSize.go, selected)
+                            IconPicture(icon, ChaiSize.iconPick, selected)
                             Text(names.getValue(icon), style = if (selected) strong else plain, color = ChaiColors.ink, textAlign = TextAlign.Center)
                         }
                     }
@@ -106,7 +106,8 @@ fun ColumnScope.IconSheet(current: AppIcon, onSet: (AppIcon) -> Unit) {
         stringResource(R.string.icon_note),
         style = plain,
         color = ChaiColors.inkSoft,
-        modifier = Modifier.padding(top = ChaiSpace.s2, bottom = ChaiSpace.s4),
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(top = ChaiSpace.s2, bottom = ChaiSpace.s4),
     )
     ChaiButton(stringResource(R.string.icon_set), { onSet(choice) }, Modifier.fillMaxWidth())
 }

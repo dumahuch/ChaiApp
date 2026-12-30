@@ -21,12 +21,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -38,13 +40,16 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
@@ -54,19 +59,21 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
 import app.chaiapp.R
+import app.chaiapp.close
 import app.chaiapp.core.data.TeaFull
 import app.chaiapp.core.tea.JarLevel
 import app.chaiapp.core.tea.TeaType
@@ -76,16 +83,17 @@ import app.chaiapp.core.tea.left
 import app.chaiapp.core.tea.packTotal
 import app.chaiapp.core.theme.ChaiColors
 import app.chaiapp.core.theme.ChaiPaint
-import app.chaiapp.core.theme.ChaiShape
+import app.chaiapp.core.theme.ChaiSize
 import app.chaiapp.core.theme.ChaiSpace
+import app.chaiapp.core.theme.ChaiType
 import app.chaiapp.core.theme.colors
 import java.io.File
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
 
 /* Рисунки приложения. Каждый что-то сообщает: блин и чайница остаток, пиала крепость пролива. */
@@ -145,8 +153,9 @@ fun TeaPhoto(type: TeaType?, own: File?, widthPx: Int, modifier: Modifier = Modi
 /** Подкраска под фото. Тип ещё не выбран: просто светлое место. */
 @Composable
 private fun photoBack(type: TeaType?): Brush {
-    val bottom = if (type == null) ChaiColors.groundDeep else lerp(ChaiColors.surface, type.colors.dot, 0.34f)
-    return remember(bottom) { Brush.verticalGradient(listOf(ChaiColors.surfaceHigh, bottom)) }
+    val top = type?.colors?.calm ?: ChaiColors.surface
+    val bottom = type?.colors?.tint ?: ChaiColors.groundDeep
+    return remember(top, bottom) { Brush.verticalGradient(listOf(top, bottom)) }
 }
 
 /**
@@ -154,8 +163,8 @@ private fun photoBack(type: TeaType?): Brush {
  * кнопки и карточки. Кто зовёт, сначала смотрит, включены ли питомцы.
  */
 @Composable
-fun PaintingElephant(type: TeaType?, inset: PaddingValues, modifier: Modifier = Modifier, description: String? = null) {
-    Box(modifier.background(photoBack(type))) {
+fun PaintingElephant(inset: PaddingValues, modifier: Modifier = Modifier, description: String? = null) {
+    Box(modifier) {
         Image(ImageBitmap.imageResource(R.drawable.elephant_paints), description, Modifier.fillMaxSize().padding(inset), contentScale = ContentScale.Fit)
     }
 }
@@ -163,30 +172,36 @@ fun PaintingElephant(type: TeaType?, inset: PaddingValues, modifier: Modifier = 
 /** На широком окне от снимка видна полоса: берём ту, где чай и пиала. */
 val WideAlignment: Alignment = BiasAlignment(0f, -0.2f)
 
-/** На квадратике видно сам чай, а не край стола. */
-val ThumbAlignment: Alignment = BiasAlignment(-0.12f, 0f)
+/** В строке дневника видно сам чай, а не край стола. */
+val RowAlignment: Alignment = BiasAlignment(-0.28f, 0.2f)
+
+/** На полке: чай и пиала. */
+val ShelfAlignment: Alignment = BiasAlignment(0f, -0.24f)
+
+/** Насколько крупно читать снимок: строка, полоса на полке, страница чая. */
+const val ROW_PX = 320
+const val CELL_PX = 480
+const val HERO_PX = 960
 
 /** Остаток рисунком: у блина отломано выпитое, в чайнице виден уровень. */
 @Composable
 fun StockPicture(full: TeaFull) {
     if (!full.tea.type.cake) {
         val level = jarLevel(if (full.packTotal > 0) full.left / full.packTotal else 0.0)
-        return JarPicture(level, 48.dp)
+        return JarPicture(level)
     }
     val cake = cakeStock(full.packs)
-    if (cake == null) return Still(R.drawable.tea_cake_paper, Modifier.size(CakeSize))
+    if (cake == null) return Still(R.drawable.tea_cake_paper, Modifier.size(ChaiSize.stock))
     // Запас маленьким рядом, чуть заезжая на большой
-    Row(horizontalArrangement = Arrangement.spacedBy(-ChaiSpace.s6), verticalAlignment = Alignment.Bottom) {
+    Row(horizontalArrangement = Arrangement.spacedBy(-ChaiSpace.s4), verticalAlignment = Alignment.Bottom) {
         if (cake.part >= UNTOUCHED) {
-            Still(R.drawable.tea_cake_wrapped, Modifier.size(CakeSize))
+            Still(R.drawable.tea_cake_wrapped, Modifier.size(ChaiSize.stock))
         } else {
-            CakePicture(cake.part.toFloat(), full.tea.type == TeaType.Sheng, CakeSize)
+            CakePicture(cake.part.toFloat(), full.tea.type == TeaType.Sheng, ChaiSize.stock)
         }
-        if (cake.spare) Still(R.drawable.tea_cake_wrapped, Modifier.size(44.dp))
+        if (cake.spare) Still(R.drawable.tea_cake_wrapped, Modifier.size(ChaiSize.spare))
     }
 }
-
-private val CakeSize = 76.dp
 
 /** Блин, от которого ещё не отламывали, лежит в обёртке. */
 private const val UNTOUCHED = 0.999
@@ -255,32 +270,46 @@ private fun DrawScope.drawCake(cake: ImageBitmap, part: Float, sheng: Boolean) {
 
 /** Стеклянная чайница: уровень листа это остаток. */
 @Composable
-private fun JarPicture(level: JarLevel, width: Dp) {
+private fun JarPicture(level: JarLevel) {
     val picture = when (level) {
         JarLevel.Full -> R.drawable.jar_full
         JarLevel.Half -> R.drawable.jar_half
         JarLevel.Low -> R.drawable.jar_low
         JarLevel.Empty -> R.drawable.jar_empty
     }
-    Still(picture, Modifier.width(width).aspectRatio(360f / 562f))
+    Box(Modifier.size(ChaiSize.stock), contentAlignment = Alignment.Center) { Still(picture, Modifier.fillMaxHeight().aspectRatio(360f / 562f)) }
 }
 
-/** Пиала с настоем: от пролива к проливу он светлеет. */
+/** Пиала трёх размеров: пролив и оценка на полке, оценка в дневнике, выбор оценки. */
+enum class BowlSize(val side: Dp) { Small(ChaiSize.bowlSmall), Medium(ChaiSize.bowl), Large(ChaiSize.bowlLarge) }
+
+/**
+ * Чай в пиале. Без цифры это крепость пролива, с цифрой [text] оценка. [brew] null: пиала пустая.
+ * [label]: что сказать вслух; рядом есть слова, и пиала молчит.
+ */
 @Composable
-fun BowlPicture(type: TeaType, index: Int, count: Int, size: Dp, modifier: Modifier = Modifier, full: Boolean = true) {
+fun Bowl(brew: Color?, size: BowlSize = BowlSize.Small, text: String? = null, modifier: Modifier = Modifier, label: String? = null) {
     val cup = ImageBitmap.imageResource(R.drawable.tea_cup)
-    val brew = lerp(type.colors.brew, ChaiPaint.brewPale, 0.78f * index / max(6, count - 1))
-    Canvas(modifier.size(size)) {
-        drawImage(cup, dstSize = IntSize(this.size.width.toInt(), this.size.height.toInt()))
-        if (!full) return@Canvas
-        val radius = this.size.width * 0.36f
-        drawCircle(
-            Brush.radialGradient(0f to brew, 0.86f to brew, 1f to brew.copy(alpha = 0f), center = center, radius = radius),
-            radius, alpha = 0.84f,
-        )
-        val glint = Size(radius * 0.6f, radius * 0.36f)
-        val at = Offset(center.x - radius * 0.6f, center.y - radius * 0.68f)
-        rotate(-30f, at + Offset(glint.width / 2, glint.height / 2)) { drawOval(ChaiPaint.glint, at, glint) }
+    Box(
+        modifier.sizeIn(maxWidth = size.side, maxHeight = size.side).aspectRatio(1f).clearAndSetSemantics { if (label != null) contentDescription = label }.drawBehind {
+            drawImage(cup, dstSize = IntSize(this.size.width.toInt(), this.size.height.toInt()), filterQuality = FilterQuality.Medium)
+            if (brew == null) return@drawBehind
+            val radius = this.size.width * 0.36f
+            drawCircle(brew, radius, alpha = 0.92f)
+            val glint = Size(radius * 0.52f, radius * 0.28f)
+            val at = Offset(center.x - radius * 0.64f, center.y - radius * 0.76f)
+            rotate(-30f, at + Offset(glint.width / 2, glint.height / 2)) { drawOval(ChaiPaint.glint, at, glint) }
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (text != null) {
+            val style = when (size) {
+                BowlSize.Small -> ChaiType.bowlSmall
+                BowlSize.Medium -> ChaiType.bowl
+                BowlSize.Large -> ChaiType.bowlLarge
+            }
+            Text(text, style = style, color = if (brew == null) ChaiColors.ink else ChaiColors.onAccent, maxLines = 1, softWrap = false)
+        }
     }
 }
 
@@ -292,10 +321,10 @@ private val stains = intArrayOf(R.drawable.stain_1, R.drawable.stain_2, R.drawab
  * [part] читается при рисовании: плавный ход не пересобирает экран.
  */
 @Composable
-fun StainRing(type: TeaType, seed: Int, modifier: Modifier = Modifier, part: () -> Float) {
+fun StainRing(brew: Color, seed: Int, modifier: Modifier = Modifier, part: () -> Float) {
     val stain = ImageBitmap.imageResource(stains[(seed - 1) % stains.size])
     val turn = (seed - 1) / stains.size * 137.5f
-    val color = remember(type) { ColorFilter.tint(type.colors.brew) }
+    val color = remember(brew) { ColorFilter.tint(brew) }
     Canvas(modifier) {
         // Брызги выходят за кольцо, поэтому рисунок крупнее места под него
         val side = size.minDimension * 1.208f
@@ -361,7 +390,7 @@ fun LeafSteps(current: Int, count: Int, description: String, modifier: Modifier 
     ) {
         repeat(count) { index ->
             val leaf = if (index < current) R.drawable.leaf_2 else if (index == current) R.drawable.leaf_1 else R.drawable.leaf_0
-            Image(ImageBitmap.imageResource(leaf), null, Modifier.size(if (index == current) 34.dp else 28.dp), alpha = if (index > current) 0.8f else 1f)
+            Image(ImageBitmap.imageResource(leaf), null, Modifier.size(ChaiSize.leaf))
         }
     }
 }
@@ -369,14 +398,22 @@ fun LeafSteps(current: Int, count: Int, description: String, modifier: Modifier 
 /** Питомцы включены в настройках. Выключенные не рисуются нигде, и слова о них меняются на простые. */
 val LocalPets = staticCompositionLocalOf { true }
 
-/** Питомец: рисунок, который не шире [width] и на низком экране не выше доли окна. */
+/** Питомец в сценке: на низком экране меньше, чтобы кнопки оставались видны. */
 @Composable
-fun Pet(@DrawableRes still: Int, width: Dp, description: String, modifier: Modifier = Modifier, @RawRes live: Int? = null) {
+fun ScenePet(@DrawableRes still: Int, description: String, @RawRes live: Int? = null) {
+    val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val height = if (isLowWindow()) window * 0.28f else minOf(ChaiSize.petHigh, window * 0.3f)
+    Box(Modifier.width(ChaiSize.pet).height(height), contentAlignment = Alignment.Center) { Pet(still, ChaiSize.pet, description, live = live, height = height) }
+}
+
+/** Питомец: рисунок не шире [width] и не выше [height]. */
+@Composable
+fun Pet(@DrawableRes still: Int, width: Dp, description: String, modifier: Modifier = Modifier, @RawRes live: Int? = null, height: Dp = Dp.Unspecified) {
     if (!LocalPets.current) return
     val image = ImageBitmap.imageResource(still)
     val ratio = image.width.toFloat() / image.height
-    val limit = if (isLowWindow()) 130.dp else Dp.Unspecified
-    val frame = modifier.widthIn(max = width).heightIn(max = limit).aspectRatio(ratio, matchHeightConstraintsFirst = isLowWindow())
+    val side = if (height == Dp.Unspecified) width else minOf(width, height * ratio)
+    val frame = modifier.width(side).aspectRatio(ratio)
     val moving = live != null && !LocalInspectionMode.current && !LocalStill.current && ValueAnimator.areAnimatorsEnabled()
     if (moving) LivePicture(live, still, description, frame) else Image(image, description, frame)
 }
@@ -438,12 +475,3 @@ fun ToadPicture(count: Int, description: String, modifier: Modifier = Modifier) 
 }
 
 const val TOAD_FULL = 105
-
-/** Квадратик со снимком в строке списка. */
-@Composable
-fun TeaThumb(type: TeaType?, own: File?, modifier: Modifier = Modifier) {
-    TeaPhoto(type, own, THUMB_PX, modifier.size(56.dp).clip(ChaiShape.field), alignment = ThumbAlignment)
-}
-
-private const val THUMB_PX = 240
-

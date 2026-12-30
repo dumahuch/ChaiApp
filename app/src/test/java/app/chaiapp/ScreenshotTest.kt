@@ -23,16 +23,20 @@ import app.chaiapp.core.data.SortOrder
 import app.chaiapp.core.data.TeaFull
 import app.chaiapp.core.data.TimerSound
 import app.chaiapp.core.data.Tweak
+import app.chaiapp.core.data.toJson
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.tea.Vessel
+import app.chaiapp.core.tea.seconds
 import app.chaiapp.core.theme.ChaiColors
 import app.chaiapp.core.theme.ChaiSpace
 import app.chaiapp.core.theme.ChaiTheme
+import app.chaiapp.core.ui.Bowl
 import app.chaiapp.core.ui.LocalPets
 import app.chaiapp.core.ui.SheetBody
 import app.chaiapp.core.ui.SheetHandle
 import app.chaiapp.core.ui.StockPicture
 import app.chaiapp.core.ui.VesselSheet
+import app.chaiapp.core.ui.fog
 import app.chaiapp.core.ui.numberText
 import app.chaiapp.feature.brew.BrewClock
 import app.chaiapp.feature.brew.BrewSession
@@ -90,7 +94,11 @@ import java.io.File
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
+import java.util.TimeZone
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import org.junit.Assert.fail
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -117,6 +125,11 @@ abstract class Shots {
     )
 
     protected val now = 1_798_000_000_000
+
+    /** Часы на снимках одни и те же на любом компьютере. */
+    @Before
+    fun sameClockEverywhere() = TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin"))
+
     private val attempts = 8
 
     protected fun shoot(name: String, english: Boolean = true, on: Set<String> = windows.keys, content: @Composable () -> Unit) {
@@ -124,12 +137,13 @@ abstract class Shots {
             for ((window, qualifiers) in windows) {
                 for (scale in listOf(1.0f, 1.3f, 2.0f)) {
                     if (window !in on) continue
+                    if (QUICK && (language != "ru" || window != "phone" || scale != 1.0f)) continue
                     // Английский и крупный шрифт на всех окнах ни к чему: хватает телефона и узкого
                     if (language == "en" && (!english || window !in listOf("phone", "narrow") || scale > 1.3f)) continue
                     RuntimeEnvironment.setQualifiers("$language-$qualifiers")
                     RuntimeEnvironment.setFontScale(scale)
                     take("$name-$window-$language-$scale") {
-                        Box(Modifier.fillMaxSize().background(ChaiColors.ground)) { content() }
+                        Box(Modifier.fillMaxSize().fog()) { content() }
                     }
                 }
             }
@@ -139,6 +153,7 @@ abstract class Shots {
     /** Высокое окно: видно и то, что на телефоне ниже сгиба. */
     protected fun shootLong(name: String, content: @Composable () -> Unit) {
         for (scale in listOf(1.0f, 2.0f)) {
+            if (QUICK && scale != 1.0f) continue
             RuntimeEnvironment.setQualifiers("ru-w412dp-h2600dp-420dpi")
             RuntimeEnvironment.setFontScale(scale)
             take("long-$name-$scale", content)
@@ -154,7 +169,10 @@ abstract class Shots {
                 CompositionLocalProvider(LocalInspectionMode provides true) { ChaiTheme(content) }
             }
             val corner = BitmapFactory.decodeFile(file.path).getPixel(5, 5)
-            if (corner ushr 24 == 255) return
+            if (corner ushr 24 == 255) {
+                Golden.check(name, file)
+                return
+            }
             println("$name: пустой снимок, попытка $attempt")
             System.gc()
             System.runFinalization()
@@ -183,7 +201,7 @@ abstract class Shots {
 
     /** Шторка живёт в отдельном окне, поэтому на снимке стоит её содержимое на том же фоне. */
     @Composable
-    protected fun Sheet(content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize().background(ChaiColors.surfaceHigh)) {
+    protected fun Sheet(content: @Composable ColumnScope.() -> Unit) = Box(Modifier.fillMaxSize().background(ChaiColors.surface)) {
         SheetBody {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { SheetHandle() }
             content()
@@ -192,6 +210,9 @@ abstract class Shots {
 
     protected val format = { value: Double -> numberText(value, Locale.forLanguageTag("ru")) }
 }
+
+/** Быстрый просмотр: по одному снимку на экран, `./gradlew testDebugUnitTest -Pquick`. */
+private val QUICK = System.getProperty("shots.quick") == "true"
 
 class ShelfShots : Shots() {
     @Test
@@ -385,13 +406,13 @@ class SheetShots : Shots() {
     fun sheetType() = shoot("sheet-type", english = false, on = setOf("phone", "narrow")) { Sheet { TypeSheet(TeaType.Oolong) {} } }
 
     @Test
-    fun sheetVessel() = shoot("sheet-vessel", english = false, on = setOf("phone", "narrow")) { Sheet { VesselSheet(Vessel.entries, Vessel.Yixing) {} } }
+    fun sheetVessel() = shoot("sheet-vessel", english = false, on = setOf("phone", "narrow")) { Sheet { VesselSheet("Посуда и способ", Vessel.entries, Vessel.Yixing) {} } }
 
     @Test
     fun sheetPack() = shoot("sheet-pack", english = false, on = setOf("phone", "narrow")) { Sheet { PackSheet(Samples.teas(now)[0].packs.last().copy(shop = ""), "€", listOf("Чайная лавка", "Moychay", "Yunnan Sourcing")) {} } }
 
     @Test
-    fun sheetQuick() = shoot("sheet-quick", english = false, on = setOf("phone", "narrow")) { Sheet { QuickSheet(shelf(Samples.teas(now)).recent, {}, {}, {}) } }
+    fun sheetQuick() = shoot("sheet-quick", english = false, on = setOf("phone", "narrow")) { Sheet { QuickSheet(shelf(Samples.teas(now)).recent, now, {}, {}, {}) } }
 
     @Test
     fun sheetLeave() = shoot("sheet-leave", english = false, on = setOf("phone", "narrow")) { Sheet { LeaveSheet(false, false, {}, {}, {}) } }

@@ -8,7 +8,7 @@
 - `feature/brew/TimerState.kt`: сведения о звонке для пробного экрана (опоздание, горел ли экран)
 - `feature/rate/`: оценка нового чаепития и правка записи дневника
 - `feature/diary/`: `DiaryPage` жаба и неделя, `DiaryList` записи по дням, `BrewSheet` запись целиком, `HistoryScreen` календарь, `LogScreen` чаепития одного чая, `DiaryDates` расчёты
-- Переходы и сообщения: `App.kt` (`TimerRoute`, `RateRoute`, `HistoryRoute`, `LogRoute`, `RecordSheet`, `BrewNotes`)
+- Переходы и сообщения: `TimerRoute.kt`, `RateRoute.kt`, `DiaryRoutes.kt`; сообщения после чаепития: `BrewNotes` в `App.kt`
 
 Правила:
 - «Закончить» и «Оценить» открывают окно с двумя кнопками: «Оценить» (пиалы) или «Оценить позже» (сразу в дневник); «Назад» возвращает к таймеру

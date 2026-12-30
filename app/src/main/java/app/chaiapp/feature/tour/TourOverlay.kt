@@ -3,8 +3,8 @@ package app.chaiapp.feature.tour
 import androidx.compose.animation.core.animateRectAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,9 +15,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -36,15 +40,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -52,24 +60,30 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.chaiapp.R
+import app.chaiapp.close
+import app.chaiapp.core.tea.left
 import app.chaiapp.core.theme.ChaiColors
+import app.chaiapp.core.theme.ChaiMotion
 import app.chaiapp.core.theme.ChaiShape
 import app.chaiapp.core.theme.ChaiSize
 import app.chaiapp.core.theme.ChaiSpace
+import app.chaiapp.core.theme.ChaiTour
 import app.chaiapp.core.theme.ChaiType
+import app.chaiapp.core.theme.floatShadow
 import app.chaiapp.core.ui.ChaiButton
 import app.chaiapp.core.ui.ChaiButtonKind
 import app.chaiapp.core.ui.ChaiIconButton
 import app.chaiapp.core.ui.TourAnchors
 import app.chaiapp.core.ui.TourSpot
-import app.chaiapp.core.theme.floatShadow
-import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 /** Что написано на подсказке и что на ней нажимается. */
 class TourTip(
@@ -113,7 +127,7 @@ fun TourOverlay(anchors: TourAnchors, targets: List<String>, turn: Int, tip: Tou
         late = true
     }
     val hole = kept?.let { target ->
-        val moving by animateRectAsState(target, tween(MOVE_MS), label = "tour")
+        val moving by animateRectAsState(target, tween(ChaiMotion.MOVE), label = "tour")
         moving
     }
     val single = found.size == 1
@@ -132,15 +146,15 @@ fun TourOverlay(anchors: TourAnchors, targets: List<String>, turn: Int, tip: Tou
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
         // Низкое окно или очень крупный шрифт: подсказка плотнее, чтобы тексту хватило места
-        val tight = h.toDp() / fontScale < TIGHT_BELOW
-        val pad = 8.dp.toPx()
-        val gap = (if (tight) 12 else 16).dp.toPx()
-        val margin = (if (tight) 8 else 12).dp.toPx()
+        val tight = h.toDp() / fontScale < ChaiTour.tightBelow
+        val pad = ChaiTour.pad.toPx()
+        val gap = (if (tight) ChaiTour.gapTight else ChaiTour.gap).toPx()
+        val margin = (if (tight) ChaiTour.marginTight else ChaiTour.margin).toPx()
         val top = insets.getTop(this) + margin
         val bottom = h - insets.getBottom(this) - margin
         val left = insets.getLeft(this, layoutDirection) + margin
         val right = w - insets.getRight(this, layoutDirection) - margin
-        val edge = 4.dp.toPx()
+        val edge = ChaiTour.edge.toPx()
 
         var window = hole?.let {
             Rect(
@@ -160,10 +174,10 @@ fun TourOverlay(anchors: TourAnchors, targets: List<String>, turn: Int, tip: Tou
         if (ready || late) {
             val box = window
             val sideRoom = if (box == null) 0f else maxOf(right - box.right - gap, box.left - gap - left)
-            val beside = box != null && h < ChaiSize.lowBelow.toPx() && w > h && sideRoom >= SIDE_MIN.toPx()
+            val beside = box != null && h < ChaiSize.lowBelow.toPx() && w > h && sideRoom >= ChaiTour.sideMin.toPx()
             // В низком широком окне подсказка шире: меньше строк, меньше высота
-            val widest = if (tight && w > h) ChaiSize.contentMax else ChaiSize.sheetMax
-            val width = if (beside) minOf(sideRoom, SIDE_WIDTH.toPx()) else minOf(w - 2 * (if (w < NARROW_BELOW.toPx()) ChaiSpace.s2 else ChaiSpace.s4).toPx(), widest.toPx())
+            val widest = if (tight && w > h) ChaiSize.content else ChaiSize.sheet
+            val width = if (beside) minOf(sideRoom, ChaiTour.sideWidth.toPx()) else minOf(w - 2 * (if (w < ChaiTour.narrowBelow.toPx()) ChaiSpace.s2 else ChaiSpace.s4).toPx(), widest.toPx())
             val wide = width.roundToInt()
             // Высоту меряем на отдельной копии, которая не ставится и не читается вслух
             val measured = subcompose("probe") { Box(Modifier.clearAndSetSemantics { }) { TipCard(tip, tight) } }
@@ -182,14 +196,14 @@ fun TourOverlay(anchors: TourAnchors, targets: List<String>, turn: Int, tip: Tou
             } else {
                 x = (w - width) / 2
                 // Сколько окна остаётся видно, если подсказке не хватает места
-                val keep = minOf(box.height, (h * KEEP_PART).coerceIn(56.dp.toPx(), 130.dp.toPx()))
+                val keep = minOf(box.height, (h * KEEP_PART).coerceIn(ChaiTour.keepMin.toPx(), ChaiTour.keepMax.toPx()))
                 val under = bottom - gap - (box.top + keep)
                 val over = box.bottom - keep - gap - top
                 // Не помещается ни там, ни там: лучше снизу, тогда видно начало показанного
                 val below = bottom - box.bottom - gap >= height ||
-                    (box.top - gap - top < height && (under >= TIP_MIN.toPx() || under >= over))
+                    (box.top - gap - top < height && (under >= ChaiTour.tipMin.toPx() || under >= over))
                 val room = if (below) under else over
-                height = minOf(height, maxOf(room, TIP_MIN.toPx())).coerceAtMost(bottom - top)
+                height = minOf(height, maxOf(room, ChaiTour.tipMin.toPx())).coerceAtMost(bottom - top)
                 if (below) {
                     side = Side.Below
                     y = box.bottom + gap
@@ -214,7 +228,7 @@ fun TourOverlay(anchors: TourAnchors, targets: List<String>, turn: Int, tip: Tou
 
         val shown = window
         val dim = subcompose("dim") {
-            val surface = ChaiColors.surfaceHigh
+            val surface = ChaiColors.surface
             Canvas(Modifier.fillMaxSize()) {
                 val path = Path().apply {
                     fillType = PathFillType.EvenOdd
@@ -223,14 +237,14 @@ fun TourOverlay(anchors: TourAnchors, targets: List<String>, turn: Int, tip: Tou
                 var round = CornerRadius.Zero
                 if (shown != null) {
                     // Кругом обводятся только круглые кнопки и значки, а не всё, что вышло почти квадратным
-                    val circle = single && !cut && shown.width < ROUND_BELOW.toPx() && abs(shown.width - shown.height) < 6.dp.toPx()
-                    val r = if (circle) shown.width / 2 else (corner + 8.dp).toPx().coerceIn(18.dp.toPx(), 28.dp.toPx())
+                    val circle = single && !cut && shown.width < ChaiTour.roundBelow.toPx() && abs(shown.width - shown.height) < ChaiTour.almostRound.toPx()
+                    val r = if (circle) shown.width / 2 else (corner + ChaiTour.pad).toPx().coerceIn(ChaiTour.cornerMin.toPx(), ChaiShape.sheetCorner.toPx())
                     round = CornerRadius(r, r)
                     path.addRoundRect(RoundRect(shown, round))
                 }
                 drawPath(path, ChaiColors.ink.copy(alpha = DIM))
                 if (shown == null) return@Canvas
-                val line = 3.dp.toPx()
+                val line = ChaiTour.frame.toPx()
                 drawRoundRect(
                     surface,
                     shown.topLeft - Offset(line / 2, line / 2),
@@ -240,9 +254,9 @@ fun TourOverlay(anchors: TourAnchors, targets: List<String>, turn: Int, tip: Tou
                 )
                 val card = placed ?: return@Canvas
                 // Хвостик от подсказки к окну
-                val half = 10.dp.toPx()
-                val long = 9.dp.toPx()
-                val inset = 28.dp.toPx()
+                val half = ChaiTour.tailHalf.toPx()
+                val long = ChaiTour.tailLong.toPx()
+                val inset = ChaiTour.tailInset.toPx()
                 val alongX = shown.center.x.coerceIn(x + inset, maxOf(x + inset, x + card.width - inset))
                 val alongY = shown.center.y.coerceIn(y + inset, maxOf(y + inset, y + card.height - inset))
                 val arrow = Path()
@@ -275,7 +289,7 @@ private fun union(spots: List<TourSpot>): Rect? = spots.map { it.rect }.reduceOr
 @Composable
 private fun TipCard(tip: TourTip, tight: Boolean) {
     val close: @Composable () -> Unit = {
-        ChaiIconButton(R.drawable.ic_close, stringResource(R.string.tour_close), tip.onClose, plain = true)
+        ChaiIconButton(R.drawable.ic_close, stringResource(R.string.tour_close), tip.onClose, Modifier.offset(x = ChaiSpace.s3))
     }
     val title: @Composable (Modifier) -> Unit = {
         Text(tip.title, style = ChaiType.title.copy(hyphens = Hyphens.Auto), color = ChaiColors.ink, modifier = it.semantics { heading() })
@@ -283,21 +297,21 @@ private fun TipCard(tip: TourTip, tight: Boolean) {
     Column(
         Modifier
             .floatShadow(ChaiShape.card)
-            .background(ChaiColors.surfaceHigh, ChaiShape.card)
+            .background(ChaiColors.surface, ChaiShape.card)
             .padding(
-                start = if (tight) ChaiSpace.s4 else ChaiSpace.s5,
-                end = if (tight) ChaiSpace.s4 else ChaiSpace.s5,
-                top = if (tight) ChaiSpace.s2 else ChaiSpace.s3,
+                start = ChaiSpace.s4,
+                end = ChaiSpace.s4,
+                top = ChaiSpace.s2,
                 bottom = if (tight) ChaiSpace.s2 else ChaiSpace.s4,
             ),
     ) {
         // Шапка и кнопки растут слабее текста: иначе на крупном шрифте для него не остаётся места
         Calm {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s3)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (tight) ChaiSpace.s1 else ChaiSpace.s2)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(ChaiSpace.s1)) {
                     // В плотной подсказке подписи главы нет, а заголовок стоит рядом с крестиком
                     if (!tight) Text(tip.caption, style = ChaiType.caption, color = ChaiColors.inkSoft)
-                    Dots(tip.dot, tip.dots)
+                    Leaves(tip.dot, tip.dots)
                     if (tight) title(Modifier)
                 }
                 close()
@@ -317,7 +331,7 @@ private fun TipCard(tip: TourTip, tight: Boolean) {
                 verticalArrangement = Arrangement.spacedBy(ChaiSpace.s1),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                if (tip.canSkip) ChaiButton(stringResource(R.string.tour_skip), tip.onSkip, kind = ChaiButtonKind.Text) else Box(Modifier)
+                if (tip.canSkip) ChaiButton(stringResource(R.string.tour_skip), tip.onSkip, Modifier.offset(x = -ChaiSpace.s3), ChaiButtonKind.Text) else Box(Modifier)
                 ChaiButton(stringResource(if (tip.last) R.string.tour_done else R.string.tour_next), tip.onNext, kind = ChaiButtonKind.Second)
             }
         }
@@ -330,30 +344,18 @@ private fun Calm(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.4f)), content = content)
 }
 
-/** Точки главы: пройденные залиты, нынешняя вытянута. */
+/** Подсказки главы листьями, как проливы на таймере. Номер вслух не нужен: рядом стоит глава. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Dots(current: Int, count: Int) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+private fun Leaves(current: Int, count: Int) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s2)) {
         repeat(count) { index ->
-            val width: Dp = if (index == current) 24.dp else 8.dp
-            val fill = when {
-                index == current -> Modifier.background(ChaiColors.ink, ChaiShape.pill)
-                index < current -> Modifier.background(ChaiColors.outline, ChaiShape.pill)
-                else -> Modifier.border(1.5.dp, ChaiColors.outline, ChaiShape.pill)
-            }
-            Box(Modifier.size(width, 8.dp).then(fill))
+            val leaf = if (index < current) R.drawable.leaf_2 else if (index == current) R.drawable.leaf_1 else R.drawable.leaf_0
+            Image(ImageBitmap.imageResource(leaf), null, Modifier.size(ChaiSize.iconSmall))
         }
     }
 }
 
 private const val DIM = 0.72f
-private const val MOVE_MS = 250
 private const val WAIT_MS = 600L
-private val TIGHT_BELOW = 660.dp
 private const val KEEP_PART = 0.13f
-private val NARROW_BELOW = 360.dp
-private val ROUND_BELOW = 120.dp
-private val SIDE_MIN = 260.dp
-private val SIDE_WIDTH = 360.dp
-private val TIP_MIN = 180.dp

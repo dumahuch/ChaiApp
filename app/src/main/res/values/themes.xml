@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ground">#F1F0EA</color>
+    <color name="ground">#F1F5F3</color>
     <!-- icon-ground из дизайн-кода: только фон значка приложения -->
     <color name="icon_ground">#F5E9D0</color>
     <style name="Theme.ChaiApp" parent="android:Theme.Material.Light.NoActionBar">

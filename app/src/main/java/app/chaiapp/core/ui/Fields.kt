@@ -3,10 +3,8 @@ package app.chaiapp.core.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -14,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
@@ -31,34 +30,34 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import app.chaiapp.R
 import app.chaiapp.core.theme.ChaiColors
 import app.chaiapp.core.theme.ChaiShape
 import app.chaiapp.core.theme.ChaiSize
 import app.chaiapp.core.theme.ChaiSpace
 import app.chaiapp.core.theme.ChaiType
+import kotlinx.coroutines.flow.filter
 
 /** Какую клавиатуру открыть. */
 enum class Keys { Text, Link, Whole, Decimal, Seconds }
@@ -123,10 +122,12 @@ fun ChaiField(
     onDone: (() -> Unit)? = null,
     /** Поле заполнил ИИ: у подписи листик. */
     ai: Boolean = false,
+    /** Пояснение, нужное не всем: спрятано за значком «i». */
+    info: String? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(ChaiSpace.s1)) {
-        FieldLabel(label, ai)
+        if (info == null) FieldLabel(label, ai) else InfoLabel(label, ai, info)
         ChaiInput(
             value, onChange,
             lines = lines,
@@ -182,38 +183,6 @@ fun SuggestChips(all: List<String>, typed: String, onPick: (String) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s2)) { shown.forEach { name -> SuggestChip(name) { onPick(name) } } }
 }
 
-/** Поле, которое открывает список. */
-@Composable
-fun ChaiSelect(
-    label: String,
-    value: String?,
-    placeholder: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    hint: String? = null,
-    leading: (@Composable () -> Unit)? = null,
-    ai: Boolean = false,
-) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(ChaiSpace.s1)) {
-        FieldLabel(label, ai)
-        FieldBox(
-            focused = false,
-            error = false,
-            modifier = Modifier.clip(ChaiShape.field).clickable(role = Role.DropdownList, onClick = onClick),
-        ) {
-            if (leading != null) leading()
-            Text(
-                value ?: placeholder,
-                style = ChaiType.body,
-                color = if (value == null) ChaiColors.inkSoft else ChaiColors.ink,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(painterResource(R.drawable.ic_down), null, Modifier.size(18.dp), tint = ChaiColors.inkSoft)
-        }
-        FieldHint(hint, null)
-    }
-}
-
 /** Поиск по полке. */
 @Composable
 fun ChaiSearch(value: String, onChange: (String) -> Unit, label: String, clearLabel: String, modifier: Modifier = Modifier) {
@@ -227,48 +196,47 @@ fun ChaiSearch(value: String, onChange: (String) -> Unit, label: String, clearLa
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = ChaiSize.touch)
-                .background(ChaiColors.surfaceHigh, ChaiShape.pill)
-                .border(if (focused) 2.dp else 1.dp, if (focused) ChaiColors.ink else ChaiColors.outline, ChaiShape.pill)
+                .background(ChaiColors.surface, ChaiShape.pill)
+                .border(if (focused) ChaiSize.stroke else ChaiSize.hairline, if (focused) ChaiColors.ink else ChaiColors.outline, ChaiShape.pill)
                 .padding(start = ChaiSpace.s4),
             horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s2),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(painterResource(R.drawable.ic_search), null, Modifier.size(ChaiSize.icon), tint = ChaiColors.inkSoft)
+            Icon(painterResource(R.drawable.ic_search), null, Modifier.size(ChaiSize.iconSmall), tint = ChaiColors.inkSoft)
             Box(Modifier.weight(1f)) {
                 if (value.isEmpty()) Text(label, style = ChaiType.body, color = ChaiColors.inkSoft)
                 input()
             }
-            if (value.isNotEmpty()) ChaiIconButton(R.drawable.ic_close, clearLabel, { onChange("") }, plain = true)
+            if (value.isNotEmpty()) ChaiIconButton(R.drawable.ic_close, clearLabel, { onChange("") }, tint = ChaiColors.inkSoft)
         }
     }
 }
 
 /** Два коротких поля рядом. Крупный шрифт или узкое окно: друг под другом. */
 @Composable
-fun FieldPair(first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit) {
-    val column = 124.dp * LocalDensity.current.fontScale
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth >= column * 2 + ChaiSpace.s3) {
-            Row(horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s3)) {
-                first(Modifier.weight(1f))
-                second(Modifier.weight(1f))
-            }
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(ChaiSpace.s3)) {
-                first(Modifier.fillMaxWidth())
-                second(Modifier.fillMaxWidth())
-            }
-        }
+fun FieldPair(first: @Composable (Modifier) -> Unit, second: @Composable (Modifier) -> Unit) = SideBySide(ChaiSize.fieldColumn, first, second)
+
+/** Подпись. [ai]: листик у того, что заполнил ИИ. [row]: название строки листа, а не мелкая подпись над полем. */
+@Composable
+fun FieldLabel(text: String, ai: Boolean = false, row: Boolean = false, color: Color = if (row) ChaiColors.ink else ChaiColors.inkSoft) {
+    Row(horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s1), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = if (row) ChaiType.body else ChaiType.caption, color = color, modifier = Modifier.weight(1f, fill = false))
+        if (ai) Image(ImageBitmap.imageResource(R.drawable.leaf_2), stringResource(R.string.ai_filled), Modifier.size(ChaiSize.iconSmall))
     }
 }
 
-/** [ai]: листик у того, что заполнил ИИ. */
+/** Подпись со значком «i»: касание раскрывает пояснение под ней. */
 @Composable
-fun FieldLabel(text: String, ai: Boolean = false) {
-    Row(horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s1), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = ChaiType.label, color = ChaiColors.ink, modifier = Modifier.weight(1f, fill = false))
-        if (ai) Image(ImageBitmap.imageResource(R.drawable.leaf_2), stringResource(R.string.ai_filled), Modifier.size(20.dp))
+private fun InfoLabel(text: String, ai: Boolean, info: String) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { FieldLabel(text, ai) }
+        // Значок не раздвигает строку: нажимается 48, а места занимает на высоту подписи
+        Box(Modifier.size(width = ChaiSize.icon, height = ChaiSize.iconSmall), contentAlignment = Alignment.Center) {
+            ChaiIconButton(R.drawable.ic_info, stringResource(R.string.info), { open = !open }, Modifier.requiredSize(ChaiSize.touch), tint = ChaiColors.inkSoft)
+        }
     }
+    if (open) Text(info, style = ChaiType.caption, color = ChaiColors.inkSoft)
 }
 
 /**
@@ -296,9 +264,12 @@ fun SecretField(label: String, state: TextFieldState, placeholder: String, showL
                     textObfuscationMode = if (shown) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
                 )
             }
-            Box(
-                Modifier.size(ChaiSize.icon).clickable(role = Role.Button) { shown = !shown }.semantics { contentDescription = if (shown) hideLabel else showLabel },
-            ) { Icon(painterResource(if (shown) R.drawable.ic_eye_off else R.drawable.ic_eye), null, tint = ChaiColors.inkSoft) }
+            Box(Modifier.size(ChaiSize.icon), contentAlignment = Alignment.Center) {
+                ChaiIconButton(
+                    if (shown) R.drawable.ic_eye_off else R.drawable.ic_eye, if (shown) hideLabel else showLabel, { shown = !shown },
+                    Modifier.requiredSize(ChaiSize.touch), tint = ChaiColors.inkSoft,
+                )
+            }
         }
         FieldHint(hint, error)
     }
@@ -322,8 +293,8 @@ private fun FieldBox(
         modifier
             .fillMaxWidth()
             .heightIn(min = ChaiSize.main)
-            .background(ChaiColors.surfaceHigh, ChaiShape.field)
-            .border(if (error || focused) 2.dp else 1.dp, color, ChaiShape.field)
+            .background(ChaiColors.surface, ChaiShape.field)
+            .border(if (error || focused) ChaiSize.stroke else ChaiSize.hairline, color, ChaiShape.field)
             .padding(horizontal = ChaiSpace.s4, vertical = ChaiSpace.s3),
         horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s2),
         verticalAlignment = Alignment.CenterVertically,

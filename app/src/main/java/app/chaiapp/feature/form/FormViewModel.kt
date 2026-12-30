@@ -2,6 +2,7 @@ package app.chaiapp.feature.form
 
 import android.app.Application
 import android.net.Uri
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,13 +14,20 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.chaiapp.ChaiApplication
+import app.chaiapp.FORM
 import app.chaiapp.chai
+import app.chaiapp.core.data.Draft
+import app.chaiapp.core.data.Pack
 import app.chaiapp.core.data.PictureKind
+import app.chaiapp.core.data.Tea
 import app.chaiapp.core.data.TeaRepository
+import app.chaiapp.core.data.toJson
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.tea.Vessel
 import app.chaiapp.core.tea.hostOf
 import app.chaiapp.core.tea.linkIn
+import app.chaiapp.core.tea.volume
+import app.chaiapp.core.tea.withVolume
 import app.chaiapp.core.ui.appLocale
 import app.chaiapp.core.ui.numberText
 import app.chaiapp.feature.ai.AiDesk
@@ -189,6 +197,13 @@ class FormViewModel(private val app: Application, private val repository: TeaRep
     fun setVessel(vessel: Vessel) = change { it.withVessel(vessel) }
     fun setVolume(ml: Int) = change { it.withVolume(ml) }
     fun stepVolume(direction: Int) = change { it.withVolume(it.volume + direction * it.shownVessel.step) }
+    fun setNumber(field: Field, value: Double) = change { it.withNumber(field, value, ::number) }
+    fun step(field: Field, direction: Int) = change { it.stepped(field, direction, ::number) }
+    fun setInfusion(field: Field, index: Int, seconds: Int) = change { it.withInfusion(field, index, seconds) }
+    fun stepInfusion(field: Field, index: Int, direction: Int) = change { it.steppedInfusion(field, index, direction) }
+    fun addInfusion(field: Field) = change { it.withMoreInfusions(field) }
+    fun cutInfusion(field: Field) = change { it.withFewerInfusions(field) }
+    fun setTaste(index: Int, text: String) = change { it.withTaste(index, text) }
     fun stepRinses(direction: Int) = change { it.withRinses(it.rinses + direction) }
     fun removePhoto() {
         target?.let(desk::cancelDrawing)

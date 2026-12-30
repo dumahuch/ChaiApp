@@ -35,7 +35,7 @@
     <string name="choose">Выбрать</string>
     <string name="clear">Стереть</string>
     <string name="grams">%s г</string>
-    <string name="grams_and_volume">%1$s · %2$s</string>
+    <string name="grams_and_volume">%1$s, %2$s</string>
     <string name="millilitres">%d мл</string>
     <string name="seconds">%d с</string>
     <string name="minutes">%d мин</string>
@@ -122,14 +122,9 @@
     <string name="quick_title">Что завариваем?</string>
     <string name="quick_none">Чаёв пока нет</string>
     <string name="quick_all">Вся коллекция</string>
-    <string name="card_brewing">Посуда и чай</string>
     <string name="vessel">Посуда</string>
     <string name="volume">Объём</string>
-    <string name="volume_less">Объём: меньше</string>
-    <string name="volume_more">Объём: больше</string>
     <string name="tea">Чай</string>
-    <string name="tea_less">Чай: меньше</string>
-    <string name="tea_more">Чай: больше</string>
     <string name="type_number">%1$s: %2$s. Вписать число</string>
     <string name="water">Вода</string>
     <string name="tuned">Настроено под тебя</string>
@@ -182,10 +177,7 @@
     <string name="grams_question">Сколько чая?</string>
     <string name="volume_field">Объём, мл</string>
     <string name="grams_field">Чай, г</string>
-    <string name="volume_limits">От 30 до 1500</string>
-    <string name="grams_limits">От 0,5 до 50</string>
     <string name="form_edit">Карточка чая</string>
-    <string name="form_brewing">Заваривание</string>
     <string name="form_purchase">Покупка</string>
     <string name="add_to_shelf">Добавить в коллекцию</string>
     <string name="tea_added">Чай добавлен в коллекцию</string>
@@ -197,17 +189,9 @@
     <string name="field_temp_min">Вода от, °C</string>
     <string name="field_temp_max">до, °C</string>
     <string name="field_rinses">Промывок</string>
-    <string name="rinses_less">Промывок: меньше</string>
-    <string name="rinses_more">Промывок: больше</string>
     <string name="field_rinse">Промывка, с</string>
     <string name="field_rest">Отдых листа, с</string>
-    <string name="field_gongfu">Гунфу-метод, проливы в секундах</string>
-    <string name="field_notes">Вкус по проливам, каждый с новой строки</string>
-    <string name="field_notes_example">Земля\nКакао</string>
-    <string name="field_western">Европейский метод, проливы в секундах</string>
-    <string name="field_ratio">Грамм чая на 100 мл</string>
-    <string name="ratio_gongfu">Гунфу</string>
-    <string name="ratio_western">Европейский</string>
+    <string name="field_ratio">Чай на 100 мл</string>
     <string name="field_taste">Вкус, через запятую</string>
     <string name="field_taste_example">Мёд, сухофрукты</string>
     <string name="field_pack">Упаковка, г</string>
@@ -222,10 +206,6 @@
     <string name="photo_pick">Из галереи</string>
     <string name="photo_back_to_ready">Вернуть готовое фото</string>
     <string name="photo_remove">Убрать своё фото</string>
-    <string name="photo_ready">Готовое фото для этого типа. Можно оставить его</string>
-    <string name="photo_none">Для этого типа готового фото нет, карточка обойдётся и без него</string>
-    <string name="photo_choose_type">Выбери тип, и появится готовое фото</string>
-    <string name="photo_of_tea">Картинка чая</string>
     <string name="photo_failed">Это фото не открылось. Возьми другое</string>
     <string name="camera_missing">Камера не нашлась. Возьми фото из галереи</string>
     <string name="missing">Не хватает: %s</string>
@@ -255,7 +235,7 @@
     <string name="stand_many">Пятнадцать чаёв, с поиском</string>
     <string name="stand_clear">Очистить полку</string>
     <string name="stand_done">Готово, полка обновлена</string>
-    <string name="dotted">%1$s · %2$s</string>
+    <string name="dotted">%1$s, %2$s</string>
     <string name="vessel_and_volume">%1$s %2$s</string>
     <string name="to_timer">К таймеру</string>
     <string name="to_timer_time">К таймеру, %s</string>
@@ -273,12 +253,12 @@
     <string name="timer_another">Ещё пролив</string>
     <string name="timer_finish">Закончить</string>
     <string name="finish_title">Чаепитие окончено</string>
-    <string name="timer_less">− 5 с</string>
-    <string name="timer_more">+ 5 с</string>
+    <string name="timer_less">−5 с</string>
+    <string name="timer_more">+5 с</string>
     <string name="timer_pour_out">Готово, сливай</string>
     <string name="timer_toad">Промывку вылей на жабу</string>
     <string name="timer_rest_over">Пора заливать</string>
-    <string name="timer_next_step">Дальше: %1$s, %2$s</string>
+    <string name="timer_next_step">Дальше %1$s, %2$s</string>
     <string name="timer_next_rinse">промывка</string>
     <string name="timer_next_rest">лист отдыхает</string>
     <string name="timer_next_infusion">%d-й пролив</string>
@@ -392,7 +372,6 @@
     <string name="month_next">Следующий месяц</string>
     <string name="brew_auto_note">Записано само: шесть часов без проливов</string>
     <string name="seconds_list">%s с</string>
-    <string name="rating_and_word">%1$d, %2$s</string>
     <string name="brew_again">Заварить так же</string>
     <string name="brew_edit">Изменить оценку и заметку</string>
     <string name="brew_open_tea">Открыть чай</string>
@@ -620,7 +599,6 @@
     <string name="ai_notification">Узнаю про твой чай</string>
     <string name="money">%s $</string>
     <string name="money_about">≈ %s $</string>
-    <string name="money_of">%1$s из %2$s $</string>
     <string name="ai_row_none">Заполнит карточку по фото упаковки</string>
     <string name="ai_row_off">Ключ сохранён</string>
     <string name="ai_row_bad">Ключ не подошёл</string>
@@ -672,7 +650,7 @@
     <string name="ai_key_tail">Последние знаки: %s</string>
     <string name="ai_key_show">Показать ключ</string>
     <string name="ai_key_hide">Спрятать ключ</string>
-    <string name="ai_key_paste">Вставить скопированное</string>
+    <string name="ai_key_paste">Вставить</string>
     <string name="ai_key_check">Проверить ключ</string>
     <string name="ai_key_checking">Проверяю…</string>
     <string name="ai_key_again">Проверить ещё раз</string>
@@ -738,26 +716,22 @@
     <string name="ask_name">Название, если на упаковке его нет</string>
     <string name="ask_link">Ссылка на этот чай, если есть</string>
     <string name="ask_link_example">Страница магазина</string>
-    <string name="ask_link_hint">ИИ прочитает эту страницу. Ещё проще: в браузере «Поделиться» и ChaiApp</string>
+    <string name="ask_link_hint">ИИ прочитает эту страницу: время, воду и описание. Ещё проще: в браузере нажми «Поделиться» и выбери ChaiApp</string>
     <string name="ask_link_bad">Ссылка не похожа на адрес сайта</string>
     <string name="ask_link_paste">Вставить ссылку</string>
     <string name="ask_paste_none">В скопированном нет ссылки</string>
     <string name="share_no_link">В том, чем поделились, нет ссылки на сайт</string>
-    <string name="picture_row">Картинка</string>
-    <string name="picture_title">Картинка для коллекции</string>
-    <string name="picture_need_pack">«С упаковкой» появится, когда снимешь упаковку</string>
+    <string name="picture_title">Картинка в коллекции</string>
     <string name="picture_pack">С упаковкой</string>
-    <string name="picture_pack_note">По фото упаковки. Отдельный платный запрос</string>
+    <string name="picture_pack_note">ИИ нарисует по фото упаковки. Отдельный платный запрос</string>
     <string name="picture_tea">Только чай</string>
-    <string name="picture_tea_photo_note">По фото чая. Отдельный платный запрос</string>
-    <string name="picture_tea_type_note">Как обычно выглядит этот тип. Отдельный платный запрос</string>
-    <string name="picture_ready">Готовая для этого типа</string>
-    <string name="picture_ready_short">Готовая</string>
-    <string name="picture_ready_note">Бесплатно, рисовать не нужно</string>
-    <string name="ask_balance">Осталось на счёте</string>
+    <string name="picture_tea_photo_note">ИИ нарисует по фото чая. Отдельный платный запрос</string>
+    <string name="picture_tea_type_note">ИИ нарисует, как обычно выглядит этот тип. Отдельный платный запрос</string>
+    <string name="picture_ready">Готовая</string>
+    <string name="picture_ready_note">Своя у каждого типа чая. Бесплатно</string>
     <string name="ask_fill">Заполнить карточку</string>
     <string name="ask_need">Нужно фото упаковки, название или ссылка</string>
-    <string name="ask_sent">Сервису ИИ уйдёт только то, что выше. Место съёмки из фото убираем</string>
+    <string name="ask_sent">Сервису ИИ уйдёт только то, что выше, без места съёмки.</string>
     <string name="ask_kept">Осталось в черновиках</string>
     <string name="ask_throw">Выбросить</string>
     <string name="ask_cancelled">Отменено. Сервис мог успеть списать деньги, поэтому запрос посчитан</string>
@@ -801,7 +775,7 @@
     <string name="err_draft_text">Деньги не списаны. Фото и записи из него достать не получилось. Сфотографируй чай ещё раз, и ИИ заполнит карточку</string>
     <string name="err_draft_gone_text">Фото и записи из него достать не получилось. Сфотографируй чай ещё раз, и ИИ заполнит карточку</string>
     <string name="err_draft_gone_manual">Фото и записи из него достать не получилось. Карточку придётся заполнить заново</string>
-    <string name="err_draft_picture">Кот запутался в порванной обёртке</string>
+    <string name="err_draft_picture">Кот гордо держит клок порванной обёртки</string>
     <!-- \u00AD: где переносить на кнопке при крупном шрифте -->
     <string name="err_new_shot">Сфото\u00ADграфи\u00ADровать заново</string>
     <string name="err_picture">Обезьянка озадачена</string>
@@ -853,12 +827,6 @@
         <item quantity="many">На счёте. Хватит примерно на %d чаёв</item>
         <item quantity="other">На счёте. Хватит примерно на %d чая</item>
     </plurals>
-    <plurals name="ai_teas_short">
-        <item quantity="one">Хватит примерно на %d чай</item>
-        <item quantity="few">Хватит примерно на %d чая</item>
-        <item quantity="many">Хватит примерно на %d чаёв</item>
-        <item quantity="other">Хватит примерно на %d чая</item>
-    </plurals>
     <plurals name="check_waiting">
         <item quantity="one">Ждёт тебя: %d поле</item>
         <item quantity="few">Ждут тебя: %d поля</item>
@@ -874,4 +842,47 @@
     <string name="stand_control">Контрольный набор ИИ</string>
     <string name="stand_control_note">Десять чаёв по три раза. Около 0,8 $, несколько минут, экран не гасить</string>
     <string name="stand_control_step">Идёт: %1$d из %2$d</string>
+
+    <!-- Новый вид: овалы с числом, форма, полка -->
+    <string name="step_less">%s: меньше</string>
+    <string name="step_more">%s: больше</string>
+    <string name="info">Пояснение</string>
+    <string name="none">Нет</string>
+    <string name="optional">По желанию</string>
+    <string name="form_water">Вода и промывка</string>
+    <string name="temp_from">Вода от</string>
+    <string name="temp_to">до</string>
+    <string name="temp_to_question">Вода до</string>
+    <string name="leaf_rest">Отдых листа</string>
+    <string name="form_infusions">Проливы</string>
+    <string name="method">Способ</string>
+    <string name="method_gongfu">Гунфу</string>
+    <string name="method_western">По-европейски</string>
+    <string name="field_ratio_grams">Чай на 100 мл, г</string>
+    <string name="infusions_time">Время проливов</string>
+    <string name="infusions_seed">Вписать время</string>
+    <string name="infusions_not_found">ИИ не нашёл время для этого способа</string>
+    <string name="infusions_none_gongfu">Времени пока нет. Можно оставить так, если завариваешь только по-европейски</string>
+    <string name="infusions_none_western">Времени пока нет. Можно оставить так, если завариваешь только гунфу</string>
+    <string name="infusion_cut">Убрать %d-й</string>
+    <string name="infusion_field">%d пролив, секунд</string>
+    <string name="taste_field">Какого вкуса ждать</string>
+    <string name="taste_example">Например, какао</string>
+    <string name="taste_label">%s, вписать вкус</string>
+    <string name="left_of">%1$s из %2$s</string>
+    <string name="shelf_gone">закончился</string>
+    <string name="shelf_not_enough">осталось меньше заварки</string>
+    <plurals name="shelf_brews">
+        <item quantity="one">осталось на %d заварку</item>
+        <item quantity="few">осталось на %d заварки</item>
+        <item quantity="many">осталось на %d заварок</item>
+        <item quantity="other">осталось на %d заварки</item>
+    </plurals>
+    <string name="ask_sent_after">За месяц потрачено %1$s из %2$s $</string>
+    <plurals name="ask_sent_before">
+        <item quantity="one">На счёте ≈ %1$s $, хватит примерно на %2$d чай</item>
+        <item quantity="few">На счёте ≈ %1$s $, хватит примерно на %2$d чая</item>
+        <item quantity="many">На счёте ≈ %1$s $, хватит примерно на %2$d чаёв</item>
+        <item quantity="other">На счёте ≈ %1$s $, хватит примерно на %2$d чая</item>
+    </plurals>
 </resources>

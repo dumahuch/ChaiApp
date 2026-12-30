@@ -29,7 +29,6 @@ import app.chaiapp.feature.ask.AskActions
 import app.chaiapp.feature.ask.AskScreen
 import app.chaiapp.feature.ask.BrokenDraftScreen
 import app.chaiapp.feature.ask.ErrorScreen
-import app.chaiapp.feature.ask.PictureSheet
 import app.chaiapp.feature.ask.WaitScreen
 import app.chaiapp.feature.form.AnswerWords
 import app.chaiapp.feature.form.AskData
@@ -43,6 +42,7 @@ import app.chaiapp.feature.settings.SettingsActions
 import app.chaiapp.feature.settings.SettingsScreen
 import app.chaiapp.feature.stand.Samples
 import java.io.File
+import kotlinx.coroutines.flow.filter
 import org.junit.Test
 
 /** Экраны ИИ на разных окнах и шрифтах. */
@@ -97,19 +97,19 @@ class AiShots : Shots() {
     }
 
     @Test
-    fun waiting() = shoot("ask-wait") { WaitScreen("Новый чай", pack = true, link = true, {}, firstScene = 0) }
+    fun waiting() = shoot("ask-wait") { WaitScreen(pack = true, link = true, {}, firstScene = 0) }
 
     @Test
-    fun waits() = (1..8).forEach { scene -> shoot("ask-wait$scene", english = false, on = setOf("phone")) { WaitScreen("Лао Ча Тоу", pack = false, link = false, {}, scene) } }
+    fun waits() = (1..8).forEach { scene -> shoot("ask-wait$scene", english = false, on = setOf("phone")) { WaitScreen(pack = false, link = false, {}, firstScene = scene) } }
 
     @Test
     fun errors() = AiError.entries.forEach { error ->
-        shoot("ask-error-$error", on = if (error == AiError.Limit || error == AiError.LostDraft) windows.keys else setOf("phone")) { ErrorScreen("Лао Ча Тоу", error, {}, R.string.add_manual, {}) }
+        shoot("ask-error-$error", on = if (error == AiError.Limit || error == AiError.LostDraft) windows.keys else setOf("phone")) { ErrorScreen(error, {}, R.string.add_manual, {}) }
     }
 
     @Test
     fun brokenDraft() = listOf(true, false).forEach { withAi ->
-        shoot("draft-broken-${if (withAi) "ai" else "manual"}", on = windows.keys) { BrokenDraftScreen("Новый чай", withAi, {}, {}, {}) }
+        shoot("draft-broken-${if (withAi) "ai" else "manual"}", on = windows.keys) { BrokenDraftScreen(withAi, {}, {}, {}) }
     }
 
     @Test
@@ -141,8 +141,7 @@ class AiShots : Shots() {
 
     @Test
     fun pictures() {
-        shoot("sheet-picture", on = few) { Sheet { PictureSheet(AskData(pack = shot)) {} } }
-        shoot("sheet-draw", on = few) { Sheet { DrawKinds(AskData()) { _, _ -> } } }
+        shoot("sheet-draw", on = few) { Sheet { DrawKinds(AskData(), onReady = {}) { _, _ -> } } }
     }
 
     @Test
@@ -159,6 +158,6 @@ class AiShots : Shots() {
 
     @Test
     fun noPets() = shoot("ai-no-pets", english = false, on = setOf("phone")) {
-        CompositionLocalProvider(LocalPets provides false) { WaitScreen("Лао Ча Тоу", pack = true, link = false, {}, 0) }
+        CompositionLocalProvider(LocalPets provides false) { WaitScreen(pack = true, link = false, {}, 0) }
     }
 }

@@ -1,5 +1,7 @@
 package app.chaiapp.core.ui
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -16,11 +18,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.toRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import app.chaiapp.core.tea.left
+import app.chaiapp.core.theme.ChaiShape
 
 /** Где на экране стоит помеченная часть. [corner]: её скругление, окно подсветки повторяет его. */
 data class TourSpot(val rect: Rect, val corner: Dp)
@@ -49,7 +53,7 @@ val LocalTourTurn = compositionLocalOf<TourTurn?> { null }
 /** Экран стоит на месте: идёт показ на примере, отсчётам и анимациям бежать незачем. */
 val LocalStill = staticCompositionLocalOf { false }
 
-fun Modifier.tourAnchor(key: String, corner: Dp = 22.dp): Modifier = composed {
+fun Modifier.tourAnchor(key: String, corner: Dp = ChaiShape.cardCorner): Modifier = composed {
     val anchors = LocalTourAnchors.current ?: return@composed Modifier
     val turn = LocalTourTurn.current?.turn ?: 0
     val requester = remember { BringIntoViewRequester() }

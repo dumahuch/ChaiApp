@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -30,8 +28,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpOffset
-import androidx.compose.ui.unit.dp
 import app.chaiapp.R
 import app.chaiapp.core.data.BrewFull
 import app.chaiapp.core.theme.ChaiColors
@@ -39,11 +35,13 @@ import app.chaiapp.core.theme.ChaiShape
 import app.chaiapp.core.theme.ChaiSize
 import app.chaiapp.core.theme.ChaiSpace
 import app.chaiapp.core.theme.ChaiType
+import app.chaiapp.core.theme.cardShadow
 import app.chaiapp.core.ui.ChaiCard
 import app.chaiapp.core.ui.ChaiIconButton
 import app.chaiapp.core.ui.ScreenList
 import app.chaiapp.core.ui.ScreenTitle
 import app.chaiapp.core.ui.appLocale
+import app.chaiapp.core.ui.isBigFont
 import app.chaiapp.core.ui.tourAnchor
 import java.io.File
 import java.time.LocalDate
@@ -68,10 +66,10 @@ fun HistoryScreen(
     val today = dayOf(now)
     val days = byDay(brews)
     // Крупному шрифту в клетках тесно: пока день не выбран, весь месяц повторён списком под календарём
-    val asList = LocalDensity.current.fontScale >= 1.3f
+    val asList = isBigFont()
     val ofMonth = days.filterKeys { YearMonth.from(it) == month }
     ScreenList {
-        item("title") { ScreenTitle(stringResource(R.string.history_title), Modifier.widthIn(max = ChaiSize.contentMax)) }
+        item("title") { ScreenTitle(stringResource(R.string.history_title)) }
         item("month") {
             MonthCard(
                 month,
@@ -106,10 +104,10 @@ private fun LazyListScope.dayRows(
 private fun Hint(text: String) {
     Text(
         text,
-        style = ChaiType.body,
+        style = ChaiType.caption,
         color = ChaiColors.inkSoft,
         textAlign = TextAlign.Center,
-        modifier = Modifier.widthIn(max = ChaiSize.contentMax).fillMaxWidth().padding(ChaiSpace.s4),
+        modifier = Modifier.widthIn(max = ChaiSize.content).fillMaxWidth().padding(ChaiSpace.s4),
     )
 }
 
@@ -131,7 +129,7 @@ private fun MonthCard(
 ) {
     val locale = LocalResources.current.appLocale()
     val firstDay = firstDayOfWeek(LocalConfiguration.current.locales[0])
-    ChaiCard(Modifier.widthIn(max = ChaiSize.contentMax).tourAnchor("month"), padding = PaddingValues(ChaiSpace.s3)) {
+    ChaiCard(Modifier.tourAnchor("month")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(ChaiSize.touch)) {
                 if (earliest != null && month > earliest) {
@@ -149,8 +147,8 @@ private fun MonthCard(
             }
         }
         val cells = monthCells(month, firstDay)
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = ChaiSpace.s3)) {
-            val stain = minOf(44.dp, maxWidth / 7)
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = ChaiSpace.s2)) {
+            val stain = minOf(ChaiSize.stainDay, maxWidth / 7)
             Column {
                 Row {
                     cells.indices.take(7).forEach { index ->
@@ -205,11 +203,9 @@ private fun DayCell(
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (selected) {
-            Box(Modifier.size(minOf(stain, ChaiSize.chip)).background(ChaiColors.ink, ChaiShape.pill))
-        } else {
-            Stains(brews, stain, DpOffset((-2).dp, (-3).dp), DpOffset(2.dp, 3.dp), Modifier.fillMaxWidth())
-        }
-        DayNumber(day, isToday, if (selected) ChaiColors.surface else ChaiColors.ink)
+        // Выбранный день на светлом круге, след остаётся виден
+        if (selected) Box(Modifier.size(ChaiSpace.s8).cardShadow(ChaiShape.pill).background(ChaiColors.surface, ChaiShape.pill))
+        Stains(brews, stain, Modifier.fillMaxWidth())
+        DayNumber(day, isToday, ChaiColors.ink, bold = selected)
     }
 }

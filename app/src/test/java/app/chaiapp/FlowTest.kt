@@ -2,14 +2,16 @@ package app.chaiapp
 
 import android.app.NotificationManager
 import android.os.Looper
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
-import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -31,6 +33,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -43,7 +46,15 @@ class FlowTest {
     @get:Rule
     val rule = createAndroidComposeRule<MainActivity>()
 
-    private fun waitFor(text: String) = rule.waitUntil(10_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    private fun waitFor(text: String) = try {
+        rule.waitUntil(10_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    } catch (e: Throwable) {
+        throw AssertionError("Не дождались: «$text». На экране: ${onScreen()}", e)
+    }
+
+    private fun onScreen() = rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).fetchSemanticsNodes()
+        .joinToString("; ") { node -> node.config[SemanticsProperties.Text].joinToString(" / ") }
+
     private fun waitGone(text: String) = rule.waitUntil(10_000) { rule.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty() }
     private fun tap(text: String) {
         waitFor(text)
@@ -70,6 +81,12 @@ class FlowTest {
         waitGone("Тип чая")
     }
 
+    /** Лист «Покупка» сложен, пока не нужен. */
+    private fun openPurchase() {
+        rule.onNodeWithText("Покупка").reach(rule).performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Упаковка, г").fetchSemanticsNodes().isNotEmpty() }
+    }
+
     @Test
     fun addTuneArchiveAndBringBack() {
         tap("Добавить чай")
@@ -81,6 +98,7 @@ class FlowTest {
         waitFor("Полка пустая")
 
         startForm("Лао Ча Тоу")
+        openPurchase()
         field("Упаковка, г").performScrollTo().performTextInput("100")
         rule.onNodeWithText("Добавить в коллекцию").assertIsEnabled().performClick()
         waitFor("Чай добавлен в коллекцию")
@@ -122,6 +140,7 @@ class FlowTest {
     fun brewRateAndFindItInTheDiary() {
         shadowOf(rule.activity.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
         startForm("Лао Ча Тоу")
+        openPurchase()
         field("Упаковка, г").performScrollTo().performTextInput("20")
         tap("Добавить в коллекцию")
         waitFor("Осталось 20 г из 20")
@@ -146,7 +165,7 @@ class FlowTest {
 
         // Своё время первого пролива запоминается, отмена его возвращает
         waitFor("Пролив 1 из 9")
-        tap("+ 5 с")
+        tap("+5 с")
         pass(16)
         waitFor("Запомнено: 1-й пролив 15 с")
         tap("Отменить")
@@ -224,6 +243,7 @@ class FlowTest {
     @Test
     fun diaryEntryRepeatsDeletesAndComesBack() {
         startForm("Лао Ча Тоу")
+        openPurchase()
         field("Упаковка, г").performScrollTo().performTextInput("50")
         tap("Добавить в коллекцию")
         waitFor("Осталось 50 г из 50")
@@ -279,13 +299,13 @@ class FlowTest {
         tap("Оставить")
         waitFor("Продолжить")
         tap("Недописанный")
-        waitFor("Новый чай")
+        waitFor("Своё фото")
         rule.onNode(hasText("Недописанный") and hasSetTextAction()).assertIsDisplayed()
         // Приложение закрыли и открыли: форма на месте
         rule.activityRule.scenario.recreate()
-        waitFor("Новый чай")
+        waitFor("Своё фото")
         rule.onNode(hasText("Недописанный") and hasSetTextAction()).assertIsDisplayed()
-        tap("Отменить")
+        tapLabel("Закрыть")
         tap("Выбросить")
         waitFor("Полка пустая")
     }
@@ -313,9 +333,11 @@ class FlowTest {
         startForm("Средние")
         val more = "У сортов бывают свои: сверься с производителем или подбери по вкусу."
         rule.onNodeWithText(more).assertDoesNotExist()
-        rule.onNodeWithText("Средние для этого типа").performScrollTo().performClick()
+        rule.onNodeWithText("Средние для этого типа").reach(rule).performClick()
         waitFor(more)
-        field("Вода от, °C").performScrollTo().performTextReplacement("80")
+        // «до» стоит на 100, «от» доходит до него и не дальше
+        repeat(3) { rule.onNodeWithContentDescription("Вода от: больше").reach(rule).performClick() }
+        waitFor("100 °C")
         waitGone("Средние для этого типа")
         waitGone(more)
     }
@@ -323,14 +345,72 @@ class FlowTest {
     @Test
     fun mistakeIsShownAtItsField() {
         startForm("Ошибка")
-        val gongfu = field("Гунфу-метод, проливы в секундах")
-        gongfu.performScrollTo().performTextReplacement("10-15, 20")
+        openPurchase()
+        field("Упаковка, г").performScrollTo().performTextInput("50")
+        field("Осталось, г").performScrollTo().performTextInput("80")
         rule.onNodeWithText("Добавить в коллекцию").performClick()
-        waitFor("Только целые числа через запятую")
+        waitFor("Больше, чем в упаковке")
         rule.onNodeWithText("Добавить в коллекцию").assertIsNotEnabled()
-        gongfu.performTextReplacement("10, 20")
-        waitGone("Только целые числа через запятую")
+        field("Осталось, г").performTextReplacement("40")
+        waitGone("Больше, чем в упаковке")
         rule.onNodeWithText("Добавить в коллекцию").assertIsEnabled()
+    }
+
+    /** Время проливов: шаг, вписанное число, вкус, ещё один и убрать. */
+    @Test
+    fun infusionsAreEditedOneByOne() {
+        startForm("Проливы")
+        rule.onNodeWithContentDescription("1 пролив: больше").reach(rule).performClick()
+        waitFor("15 с")
+        rule.onNodeWithContentDescription("1 пролив: 15 с. Вписать число").reach(rule).performClick()
+        field("1 пролив, секунд").performTextInput("2")
+        rule.onNodeWithText("Готово").assertIsNotEnabled()
+        field("1 пролив, секунд").performTextReplacement("33")
+        tap("Готово")
+        waitFor("33 с")
+        rule.onNodeWithText("1 пролив").reach(rule).performClick()
+        waitFor("Готово")
+        rule.onNode(hasSetTextAction() and isFocused()).performTextInput("какао")
+        tap("Готово")
+        waitFor("1 – какао")
+        tap("По-европейски")
+        waitGone("1 – какао")
+        tap("Гунфу")
+        waitFor("1 – какао")
+        tap("Добавить в коллекцию")
+        waitFor("Чай добавлен в коллекцию")
+        waitFor("33 с")
+    }
+
+    /** Поворот экрана не стирает вписанное и не закрывает раскрытое. */
+    @Test
+    fun turningThePhoneKeepsTheForm() {
+        startForm("Поворот")
+        openPurchase()
+        field("Упаковка, г").performScrollTo().performTextInput("75")
+        rule.waitForIdle()
+        RuntimeEnvironment.setQualifiers("+land")
+        rule.activityRule.scenario.recreate()
+        waitFor("Поворот")
+        waitFor("75")
+        rule.onNode(hasText("75") and hasSetTextAction()).performScrollTo().assertIsDisplayed()
+    }
+
+    /** Два быстрых касания открывают один экран, а не два: «Назад» сразу возвращает. */
+    @Test
+    fun doubleTapOpensOneScreen() {
+        startForm("Дважды")
+        tap("Добавить в коллекцию")
+        waitFor("Чай добавлен в коллекцию")
+        Espresso.pressBack()
+        waitFor("Мои чаи")
+        rule.mainClock.autoAdvance = false
+        repeat(2) { rule.onAllNodesWithText("Дважды")[0].performClick() }
+        rule.mainClock.autoAdvance = true
+        waitFor("Изменить карточку")
+        Espresso.pressBack()
+        waitFor("Мои чаи")
+        waitGone("Изменить карточку")
     }
 
     private fun tapLabel(text: String) {
@@ -361,7 +441,7 @@ class FlowTest {
         rule.waitUntil(10_000) { runCatching { rule.onNodeWithText("Звучать в беззвучном режиме").assertIsOff() }.isSuccess }
 
         rule.onNodeWithText("Валюта").performScrollTo().performClick()
-        tap("₽ · Рубль")
+        tap("Рубль, ₽")
         waitFor("₽")
 
         rule.onNodeWithText("Резервная копия").performScrollTo().performClick()

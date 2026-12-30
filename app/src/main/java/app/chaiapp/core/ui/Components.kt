@@ -1,29 +1,39 @@
 package app.chaiapp.core.ui
 
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -34,17 +44,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.theme.ChaiColors
 import app.chaiapp.core.theme.ChaiShape
 import app.chaiapp.core.theme.ChaiSize
 import app.chaiapp.core.theme.ChaiSpace
 import app.chaiapp.core.theme.ChaiType
 import app.chaiapp.core.theme.cardShadow
-import app.chaiapp.core.theme.colors
 import app.chaiapp.core.theme.floatShadow
 
-/** Три вида кнопок из дизайн-кода, других в приложении нет (кроме круглой в панели). */
+/**
+ * Четыре вида кнопок из дизайн-кода, других в приложении нет (кроме круглой в панели).
+ * [Main]: заливка, одна на экран. [Second]: контур. [Danger]: она же с текстом danger. [Text]: тихая, словом.
+ */
 enum class ChaiButtonKind { Main, Second, Text, Danger }
 
 @Composable
@@ -65,14 +76,15 @@ fun ChaiButton(
         else -> ChaiColors.ink
     }
     val background = when {
-        main && enabled -> Modifier
-            .floatShadow()
-            .background(ChaiColors.accent, ChaiShape.pill)
+        main && enabled -> Modifier.floatShadow().background(ChaiColors.accent, ChaiShape.pill)
         main -> Modifier.background(ChaiColors.line, ChaiShape.pill)
-        kind == ChaiButtonKind.Second -> Modifier
-            .background(ChaiColors.surfaceHigh, ChaiShape.pill)
-            .border(BorderStroke(1.dp, ChaiColors.outline), ChaiShape.pill)
-        else -> Modifier
+        kind == ChaiButtonKind.Text -> Modifier
+        else -> Modifier.border(ChaiSize.hairline, ChaiColors.outline, ChaiShape.pill)
+    }
+    val side = when (kind) {
+        ChaiButtonKind.Main -> ChaiSpace.s6
+        ChaiButtonKind.Text -> ChaiSpace.s3
+        else -> ChaiSpace.s4
     }
     Row(
         modifier = modifier
@@ -81,7 +93,7 @@ fun ChaiButton(
             .then(background)
             .clip(ChaiShape.pill)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = if (kind == ChaiButtonKind.Text) ChaiSpace.s3 else ChaiSpace.s5, vertical = ChaiSpace.s2),
+            .padding(horizontal = side, vertical = ChaiSpace.s2),
         horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s2, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -91,9 +103,16 @@ fun ChaiButton(
     }
 }
 
-/** Круглая кнопка со значком: видно 40, нажимается 48. [plain]: без кружка, внутри поля. */
+/** Кнопка-значок без рамки, нажимается 48. [onPhoto]: в светлом круге, чтобы не терялась на снимке. */
 @Composable
-fun ChaiIconButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, plain: Boolean = false) {
+fun ChaiIconButton(
+    @DrawableRes icon: Int,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onPhoto: Boolean = false,
+    tint: Color = ChaiColors.ink,
+) {
     Box(
         modifier
             .size(ChaiSize.touch)
@@ -102,131 +121,155 @@ fun ChaiIconButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit, m
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        val circle = if (plain) Modifier else Modifier
-            .background(ChaiColors.surfaceHigh, ChaiShape.pill)
-            .border(1.dp, ChaiColors.outline, ChaiShape.pill)
-        Box(circle.size(ChaiSize.chip), contentAlignment = Alignment.Center) {
-            Icon(painterResource(icon), contentDescription = null, tint = ChaiColors.ink, modifier = Modifier.size(20.dp))
+        val circle = if (onPhoto) Modifier.background(ChaiColors.surface, ChaiShape.pill) else Modifier
+        Box(circle.size(ChaiSpace.s8), contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(ChaiSize.icon))
         }
     }
 }
 
-/** Карточка. [tint]: подкраска под тип чая. С [onClick] нажимается вся. */
+/** Лист с текстом, полями, кнопками. */
+val CardPadding = PaddingValues(ChaiSpace.s4)
+
+/** Лист кончается строкой: она уже даёт отступ снизу. */
+val RowsPadding = PaddingValues(start = ChaiSpace.s4, end = ChaiSpace.s4, top = ChaiSpace.s4, bottom = ChaiSpace.s1)
+
+/** Лист из одних строк. */
+val RowsOnlyPadding = PaddingValues(horizontal = ChaiSpace.s4, vertical = ChaiSpace.s1)
+
+/** Лист на тумане. [tint]: на странице чая его leaf, в остальных местах surface. [title]: мелкий заголовок внутри. */
 @Composable
 fun ChaiCard(
     modifier: Modifier = Modifier,
+    title: String? = null,
     tint: Color = ChaiColors.surface,
-    padding: PaddingValues = PaddingValues(ChaiSpace.s5),
+    padding: PaddingValues = CardPadding,
     gap: Dp = 0.dp,
-    onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
         modifier = modifier
+            .widthIn(max = ChaiSize.content)
             .fillMaxWidth()
             .cardShadow()
             .background(tint, ChaiShape.card)
             .clip(ChaiShape.card)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
             .padding(padding),
         verticalArrangement = Arrangement.spacedBy(gap),
-        content = content,
-    )
+    ) {
+        if (title != null) {
+            Text(
+                title, style = ChaiType.caption, color = ChaiColors.inkSoft,
+                modifier = Modifier.padding(bottom = if (gap == 0.dp) ChaiSpace.s1 else 0.dp).semantics { heading() },
+            )
+        }
+        content()
+    }
 }
 
-/** Карточка из строк: последняя строка уже даёт отступ снизу. */
-val RowsPadding = PaddingValues(start = ChaiSpace.s5, end = ChaiSpace.s5, top = ChaiSpace.s5, bottom = ChaiSpace.s2)
-val RowsOnlyPadding = PaddingValues(horizontal = ChaiSpace.s5, vertical = ChaiSpace.s2)
-
+/** Мелкое пояснение под листами. */
 @Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = ChaiType.label, color = ChaiColors.inkSoft, modifier = modifier.padding(bottom = ChaiSpace.s1).semantics { heading() })
+fun Lead(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = ChaiType.caption, color = ChaiColors.inkSoft, modifier = modifier.widthIn(max = ChaiSize.content).fillMaxWidth().padding(ChaiSpace.s1))
 }
 
-/** Точка цвета типа. Всегда рядом со словом: одна она ничего не сообщает. */
+/**
+ * Слова в ряд, выбранное подчёркнуто: разделы полки, порядок, способ, картинка.
+ * [scroll]: ряд листается и тает у правого края; иначе переносится на вторую строку.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TypeDot(type: TeaType, modifier: Modifier = Modifier) {
-    Box(modifier.size(8.dp).background(type.colors.dot, ChaiShape.pill))
+fun <T> Words(items: List<Pair<T, String>>, selected: T, label: String, onPick: (T) -> Unit, modifier: Modifier = Modifier, scroll: Boolean = false) {
+    val named = modifier.semantics { contentDescription = label }.selectableGroup()
+    if (scroll) {
+        Row(
+            named.melt(MeltSide.End, ChaiSpace.s8).horizontalScroll(rememberScrollState()).padding(horizontal = ChaiSpace.s4),
+            horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s6),
+        ) { items.forEach { (value, text) -> Word(text, value == selected) { onPick(value) } } }
+    } else {
+        FlowRow(named, horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s6)) {
+            items.forEach { (value, text) -> Word(text, value == selected) { onPick(value) } }
+        }
+    }
 }
 
-/** Фишка фильтра: видно 40, нажимается 48. */
 @Composable
-fun ChaiChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, dot: TeaType? = null) {
+private fun Word(text: String, selected: Boolean, onClick: () -> Unit) {
     Box(
-        modifier
+        Modifier
             .heightIn(min = ChaiSize.touch)
+            .widthIn(min = ChaiSpace.s8)
             .selectable(selected = selected, role = Role.RadioButton, interactionSource = null, indication = null, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { ChipFace(text, selected, dot) }
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val line = if (!selected) Modifier else Modifier.drawBehind {
+            val thick = ChaiSize.stroke.toPx()
+            drawLine(ChaiColors.ink, Offset(0f, size.height - thick / 2), Offset(size.width, size.height - thick / 2), thick)
+        }
+        Text(
+            text,
+            style = if (selected) ChaiType.strong else ChaiType.body,
+            color = if (selected) ChaiColors.ink else ChaiColors.inkSoft,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = line.padding(vertical = ChaiSpace.s1),
+        )
+    }
 }
 
-/** Готовый ответ под полем: выглядит как фишка, но ничего не держит выбранным. */
+/** Готовый ответ под полем: касание вписывает. Видно 40, нажимается 48. */
 @Composable
 fun SuggestChip(text: String, onClick: () -> Unit) {
     Box(
         Modifier.heightIn(min = ChaiSize.touch).clickable(role = Role.Button, interactionSource = null, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { ChipFace(text, selected = false, dot = null) }
-}
-
-@Composable
-private fun ChipFace(text: String, selected: Boolean, dot: TeaType?) {
-    Row(
-        Modifier
-            .heightIn(min = ChaiSize.chip)
-            .background(if (selected) ChaiColors.ink else ChaiColors.surface, ChaiShape.pill)
-            .border(1.dp, if (selected) ChaiColors.ink else ChaiColors.outline, ChaiShape.pill)
-            .padding(horizontal = ChaiSpace.s4, vertical = ChaiSpace.s1),
-        horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s2),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (dot != null) TypeDot(dot)
-        Text(text, style = ChaiType.label, color = if (selected) ChaiColors.surface else ChaiColors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(
+            Modifier
+                .heightIn(min = ChaiSize.pill)
+                .border(ChaiSize.hairline, ChaiColors.outline, ChaiShape.pill)
+                .padding(horizontal = ChaiSpace.s4, vertical = ChaiSpace.s1),
+            contentAlignment = Alignment.Center,
+        ) { Text(text, style = ChaiType.label, color = ChaiColors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }
 
-/** Ярлычок вкуса: только читается, не нажимается. */
+/**
+ * Запись: фото чая тает в его цвете, рядом текст, справа оценка или слово.
+ * Так выглядят дневник, черновик на полке и список чаепитий. Крупный шрифт: фото уходит, текст остаётся целым.
+ */
 @Composable
-fun ChaiTag(text: String) {
-    Text(
-        text,
-        style = ChaiType.caption,
-        color = ChaiColors.ink,
-        modifier = Modifier
-            .border(1.dp, ChaiColors.line, ChaiShape.pill)
-            .padding(horizontal = ChaiSpace.s3, vertical = ChaiSpace.s1),
-    )
-}
-
-/** Содержимое шторки «что случилось»: питомец, заголовок, одна мысль, действие и запасной выход. */
-@Composable
-fun StateSheet(picture: @Composable () -> Unit, title: String, text: String, main: String, onMain: () -> Unit, spare: String, onSpare: () -> Unit) {
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(ChaiSpace.s2)) {
-        picture()
-        Text(title, style = ChaiType.title, color = ChaiColors.ink, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
-        Text(text, style = ChaiType.body, color = ChaiColors.inkSoft, textAlign = TextAlign.Center)
-        ChaiButton(main, onMain, Modifier.fillMaxWidth().padding(top = ChaiSpace.s2))
-        ChaiButton(spare, onSpare, kind = ChaiButtonKind.Text)
-    }
-}
-
-/** Пустой экран: кот, заголовок и что делать. */
-@Composable
-fun EmptyState(
-    title: String,
-    text: String,
+fun Entry(
+    tint: Color,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    picture: @Composable () -> Unit = {},
-    action: @Composable () -> Unit = {},
+    photo: (@Composable (Modifier) -> Unit)? = null,
+    mark: @Composable () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(
-        modifier.fillMaxWidth().padding(horizontal = ChaiSpace.s8, vertical = ChaiSpace.s6),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(ChaiSpace.s3, Alignment.CenterVertically),
+    val shown = photo.takeUnless { isBigFont() }
+    Box(
+        modifier
+            .widthIn(max = ChaiSize.content)
+            .fillMaxWidth()
+            .cardShadow()
+            .background(tint, ChaiShape.card)
+            .clip(ChaiShape.card)
+            .clickable(role = Role.Button, onClick = onClick),
     ) {
-        picture()
-        Text(title, style = ChaiType.title, color = ChaiColors.ink, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
-        Text(text, style = ChaiType.body, color = ChaiColors.inkSoft, textAlign = TextAlign.Center)
-        action()
+        if (shown != null) {
+            Box(Modifier.matchParentSize()) { shown(Modifier.size(width = ChaiSize.photoRow, height = Dp.Unspecified).fillMaxHeight().melt(MeltSide.End, ChaiSize.photoRow * 0.55f)) }
+        }
+        // Слово или пиала не помещаются рядом с текстом: уходят вниз, а текст не рвётся по буквам
+        SplitRow(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = ChaiSize.row)
+                .padding(start = if (shown != null) ChaiSize.photoRowText else ChaiSpace.s4, end = ChaiSpace.s3, top = ChaiSpace.s3, bottom = ChaiSpace.s3),
+            leftMin = ChaiSize.rowText * LocalDensity.current.fontScale,
+            gap = ChaiSpace.s2,
+            left = { Column(content = content) },
+            right = mark,
+        )
     }
 }

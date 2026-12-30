@@ -12,13 +12,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
+import app.chaiapp.R
 import app.chaiapp.core.data.AiPay
 import app.chaiapp.core.data.AiPrefs
+import app.chaiapp.core.data.Brew
 import app.chaiapp.core.data.Prefs
 import app.chaiapp.core.data.SortOrder
 import app.chaiapp.core.data.TeaFull
 import app.chaiapp.core.tea.NumbersFrom
+import app.chaiapp.core.tea.seconds
 import app.chaiapp.core.tea.vesselsFor
 import app.chaiapp.core.tea.volume
 import app.chaiapp.core.theme.ChaiColors
@@ -68,6 +71,9 @@ import app.chaiapp.feature.settings.SettingsActions
 import app.chaiapp.feature.settings.SettingsScreen
 import java.io.File
 import java.time.YearMonth
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 /** Настоящий экран приложения с примером вместо своих данных. Действия пустые: нажать тут нечего. */
 @Composable
@@ -105,7 +111,7 @@ fun TourSceneScreen(scene: TourScene, demo: TourDemo) {
         TourScene.Card, TourScene.CardTuned -> Card(if (scene == TourScene.CardTuned) demo.tuned else demo.tea, demo)
         TourScene.CardVessel -> {
             Card(demo.tea, demo)
-            Sheet { VesselSheet(vesselsFor(demo.tea.tea), demo.tea.tea.vessel) {} }
+            Sheet { VesselSheet(stringResource(R.string.vessel_title), vesselsFor(demo.tea.tea), demo.tea.tea.vessel) {} }
         }
         TourScene.Timer -> Timer(demo, rest = false)
         TourScene.TimerRest -> Timer(demo, rest = true)
@@ -151,13 +157,13 @@ private fun Timer(demo: TourDemo, rest: Boolean) {
 private fun Sheet(content: @Composable () -> Unit) {
     // В низком окне пример шторки стоит сбоку, чтобы рядом поместилась подсказка
     val side = if (isLowWindow()) Alignment.BottomStart else Alignment.BottomCenter
-    Box(Modifier.fillMaxSize().background(ChaiColors.ink.copy(alpha = 0.4f)), contentAlignment = side) {
+    Box(Modifier.fillMaxSize().background(ChaiColors.scrim), contentAlignment = side) {
         Column(
             Modifier
-                .widthIn(max = ChaiSize.sheetMax)
+                .widthIn(max = ChaiSize.sheet)
                 .fillMaxWidth()
-                .tourAnchor("sheet", 28.dp)
-                .background(ChaiColors.surfaceHigh, ChaiShape.sheet)
+                .tourAnchor("sheet", ChaiShape.sheetCorner)
+                .background(ChaiColors.surface, ChaiShape.sheet)
                 .navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import app.chaiapp.R
 import app.chaiapp.core.data.Pack
+import app.chaiapp.core.tea.grams
 import app.chaiapp.core.tea.parseNumber
 import app.chaiapp.core.theme.ChaiSpace
 import app.chaiapp.core.ui.ChaiButton
@@ -65,11 +66,11 @@ fun PackSheet(last: Pack?, currency: String, shops: List<String> = emptyList(), 
                 )
             },
         )
-        FieldPair(
-            { ChaiField(stringResource(R.string.harvest), harvest, { harvest = it.take(40) }, it, placeholder = stringResource(R.string.harvest_example)) },
-            { ChaiField(stringResource(R.string.shop), shop, { shop = it.take(80) }, it, onDone = save) },
-        )
-        SuggestChips(shops, shop) { shop = it }
+        ChaiField(stringResource(R.string.harvest), harvest, { harvest = it.take(40) }, placeholder = stringResource(R.string.harvest_example))
+        Column {
+            ChaiField(stringResource(R.string.shop), shop, { shop = it.take(80) }, onDone = save)
+            SuggestChips(shops, shop) { shop = it }
+        }
     }
     ChaiButton(
         stringResource(R.string.pack_add),

@@ -1,9 +1,9 @@
 package app.chaiapp.feature.settings
 
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,15 +18,15 @@ import app.chaiapp.core.data.AiPay
 import app.chaiapp.core.data.Prefs
 import app.chaiapp.core.data.TimerSound
 import app.chaiapp.core.theme.ChaiSize
-import app.chaiapp.core.theme.ChaiSpace
+import app.chaiapp.core.ui.Bowl
 import app.chaiapp.core.ui.ChaiCard
 import app.chaiapp.core.ui.ChaiRow
-import app.chaiapp.core.ui.ChaiSheet
 import app.chaiapp.core.ui.PickRow
 import app.chaiapp.core.ui.RowsOnlyPadding
+import app.chaiapp.core.ui.RowsPadding
 import app.chaiapp.core.ui.ScreenList
 import app.chaiapp.core.ui.ScreenTitle
-import app.chaiapp.core.ui.SectionLabel
+import app.chaiapp.core.ui.SheetHost
 import app.chaiapp.core.ui.SheetTitle
 import app.chaiapp.core.ui.SwitchRow
 import app.chaiapp.core.ui.moneyText
@@ -74,69 +74,76 @@ private enum class SettingsSheet { Sound, Currency, Icon, Tour }
 fun SettingsScreen(prefs: Prefs, copied: String?, actions: SettingsActions, icon: AppIcon = AppIcon.Cat, ai: AiUi? = null) {
     var sheet by rememberSaveable { mutableStateOf<SettingsSheet?>(null) }
     ScreenList {
-        item("title") { ScreenTitle(stringResource(R.string.settings_title), Modifier.widthIn(max = ChaiSize.contentMax)) }
+        item("title") { ScreenTitle(stringResource(R.string.settings_title)) }
         if (ai != null) {
             item("ai") {
-                ChaiCard(Modifier.widthIn(max = ChaiSize.contentMax), padding = RowsOnlyPadding) {
+                ChaiCard(padding = RowsOnlyPadding) {
                     ChaiRow(stringResource(R.string.ai_title), caption = aiNote(ai), value = aiValue(ai), first = true, onClick = actions.onAi)
                 }
             }
         }
-        section("timer", R.string.settings_timer, "sound") {
-            ChaiRow(stringResource(R.string.settings_sound), value = stringResource(soundText(prefs.sound).name), first = true) {
-                sheet = SettingsSheet.Sound
+        item("timer") {
+            ChaiCard(Modifier.tourAnchor("sound"), stringResource(R.string.settings_timer), padding = RowsPadding) {
+                ChaiRow(stringResource(R.string.settings_sound), value = stringResource(soundText(prefs.sound).name), first = true) {
+                    sheet = SettingsSheet.Sound
+                }
+                SwitchRow(stringResource(R.string.settings_silent), prefs.silent, actions.onSilent, stringResource(R.string.settings_silent_note))
             }
-            SwitchRow(stringResource(R.string.settings_silent), prefs.silent, actions.onSilent, stringResource(R.string.settings_silent_note))
         }
-        section("data", R.string.settings_data) {
-            ChaiRow(stringResource(R.string.backup_title), Modifier.tourAnchor("backup", 0.dp), value = copied, first = true, onClick = actions.onBackup)
-            ChaiRow(stringResource(R.string.settings_history), onClick = actions.onHistory)
-        }
-        section("general", R.string.settings_general) {
-            ChaiRow(stringResource(R.string.settings_currency), caption = stringResource(R.string.settings_currency_note), value = prefs.currency, first = true) {
-                sheet = SettingsSheet.Currency
+        item("data") {
+            ChaiCard(title = stringResource(R.string.settings_data), padding = RowsPadding) {
+                ChaiRow(stringResource(R.string.backup_title), Modifier.tourAnchor("backup", 0.dp), value = copied, first = true, onClick = actions.onBackup)
+                ChaiRow(stringResource(R.string.settings_history), onClick = actions.onHistory)
             }
-            SwitchRow(stringResource(R.string.settings_pets), prefs.pets, actions.onPets, stringResource(R.string.settings_pets_note))
-            ChaiRow(
-                stringResource(R.string.icon_title),
-                Modifier.tourAnchor("icon", 0.dp),
-                value = stringResource(icon.title),
-                picture = { IconPicture(icon, 32.dp) },
-            ) { sheet = SettingsSheet.Icon }
+        }
+        item("general") {
+            ChaiCard(title = stringResource(R.string.settings_general), padding = RowsPadding) {
+                ChaiRow(stringResource(R.string.settings_currency), caption = stringResource(R.string.settings_currency_note), value = prefs.currency, first = true) {
+                    sheet = SettingsSheet.Currency
+                }
+                SwitchRow(stringResource(R.string.settings_pets), prefs.pets, actions.onPets, stringResource(R.string.settings_pets_note))
+                ChaiRow(
+                    stringResource(R.string.icon_title),
+                    Modifier.tourAnchor("icon", 0.dp),
+                    value = stringResource(icon.title),
+                    picture = { IconPicture(icon, ChaiSize.iconRow) },
+                ) { sheet = SettingsSheet.Icon }
+            }
         }
         item("explain") {
-            ChaiCard(Modifier.widthIn(max = ChaiSize.contentMax).tourAnchor("explain")) {
+            ChaiCard(Modifier.tourAnchor("explain"), padding = RowsOnlyPadding) {
                 ChaiRow(stringResource(R.string.tour_row), caption = stringResource(R.string.tour_row_note), first = true) { sheet = SettingsSheet.Tour }
             }
         }
         actions.onStand?.let { open ->
             item("stand") {
-                ChaiCard(Modifier.widthIn(max = ChaiSize.contentMax)) { ChaiRow(stringResource(R.string.stand_title), first = true, onClick = open) }
+                ChaiCard(padding = RowsOnlyPadding) { ChaiRow(stringResource(R.string.stand_title), first = true, onClick = open) }
             }
         }
     }
-    when (sheet) {
-        // Шторка звуков не закрывается по нажатию: их слушают по очереди
-        SettingsSheet.Sound -> ChaiSheet({ sheet = null }) { SoundSheet(prefs.sound, actions.onSound) }
-        SettingsSheet.Currency -> ChaiSheet({ sheet = null }) {
-            CurrencySheet(prefs.currency) {
-                actions.onCurrency(it)
-                sheet = null
+    SheetHost(sheet, { sheet = null }) { shown ->
+        when (shown) {
+            // Шторка звуков не закрывается по нажатию: их слушают по очереди
+            SettingsSheet.Sound -> SoundSheet(prefs.sound, actions.onSound)
+            SettingsSheet.Currency -> {
+                CurrencySheet(prefs.currency) {
+                    actions.onCurrency(it)
+                    sheet = null
+                }
+            }
+            SettingsSheet.Icon -> {
+                IconSheet(icon) {
+                    sheet = null
+                    actions.onIcon(it)
+                }
+            }
+            SettingsSheet.Tour -> {
+                TourSheet {
+                    actions.onExplain(it)
+                    sheet = null
+                }
             }
         }
-        SettingsSheet.Icon -> ChaiSheet({ sheet = null }) {
-            IconSheet(icon) {
-                sheet = null
-                actions.onIcon(it)
-            }
-        }
-        SettingsSheet.Tour -> ChaiSheet({ sheet = null }) {
-            TourSheet {
-                actions.onExplain(it)
-                sheet = null
-            }
-        }
-        null -> Unit
     }
 }
 
@@ -149,18 +156,12 @@ private fun aiNote(ai: AiUi): String = when {
     else -> stringResource(R.string.ai_row_spent, moneyText(ai.spent), ai.prefs.limit.toString())
 }
 
+/** Подключён и работает: строка ниже говорит сама, имя сервиса тут ни к чему. */
 @Composable
-private fun aiValue(ai: AiUi): String =
-    stringResource(if (!ai.connected) R.string.ai_state_none else if (!ai.prefs.on) R.string.ai_state_off else R.string.ai_service)
-
-private fun androidx.compose.foundation.lazy.LazyListScope.section(key: String, title: Int, anchor: String? = null, rows: @Composable ColumnScope.() -> Unit) {
-    item("$key-label") {
-        SectionLabel(stringResource(title), Modifier.widthIn(max = ChaiSize.contentMax).fillMaxWidth().padding(start = ChaiSpace.s2, top = ChaiSpace.s2))
-    }
-    item(key) {
-        val mark = if (anchor == null) Modifier else Modifier.tourAnchor(anchor)
-        ChaiCard(Modifier.widthIn(max = ChaiSize.contentMax).then(mark), content = rows)
-    }
+private fun aiValue(ai: AiUi): String? = when {
+    !ai.connected -> stringResource(R.string.ai_state_none)
+    !ai.prefs.on -> stringResource(R.string.ai_state_off)
+    else -> null
 }
 
 @Composable
@@ -185,6 +186,6 @@ fun ColumnScope.TourSheet(onPick: (TourChapter?) -> Unit) {
 fun ColumnScope.CurrencySheet(selected: String, onPick: (String) -> Unit) {
     SheetTitle(stringResource(R.string.settings_currency), stringResource(R.string.currency_text))
     currencies.forEachIndexed { index, (sign, name) ->
-        PickRow(stringResource(R.string.dotted, sign, stringResource(name)), sign == selected, { onPick(sign) }, first = index == 0)
+        PickRow(stringResource(R.string.dotted, stringResource(name), sign), sign == selected, { onPick(sign) }, first = index == 0)
     }
 }

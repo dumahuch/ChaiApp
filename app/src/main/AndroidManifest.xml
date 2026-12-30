@@ -14,6 +14,7 @@
     <application
         android:name=".ChaiApplication"
         android:allowBackup="true"
+        android:enableOnBackInvokedCallback="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/icon_cat"
         android:label="@string/app_label"

@@ -11,7 +11,7 @@
 - `feature/ai/AiKeepService.kt`: короткая служба, чтобы Android не заморозил приложение до ответа
 - `feature/ai/AiScreens.kt`, `ConnectViewModel.kt`: «ИИ-помощник», подключение в три шага, шторки денег и ключа
 - `ShareActivity.kt`: «Поделиться» из браузера; наружу открыта только она, дальше проходит один адрес (`linkIn` в `core/tea/Links.kt`)
-- `feature/ask/`: фото и ссылка, ожидание, ошибки; `AiRoutes.kt`: переходы между ними
+- `feature/ask/`: фото и ссылка, ожидание, ошибки; переходы в `AskRoutes.kt` и `feature/ai/AiRoutes.kt`
 
 Как идёт запрос:
 1. Снимки и название пишутся черновиком (`ask.waiting`), только потом уходит запрос

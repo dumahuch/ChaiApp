@@ -3,6 +3,7 @@ package app.chaiapp.feature.tour
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -16,14 +17,15 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.dp
 import app.chaiapp.R
+import app.chaiapp.core.theme.ChaiTour
 import app.chaiapp.core.ui.LocalPets
 import app.chaiapp.core.ui.LocalStill
 import app.chaiapp.core.ui.LocalTourAnchors
 import app.chaiapp.core.ui.LocalTourTurn
 import app.chaiapp.core.ui.TourAnchors
 import app.chaiapp.core.ui.TourTurn
+import kotlinx.coroutines.flow.filter
 
 /** Чем кончился показ: дошли до конца, закрыли крестиком или вернулись назад с первой подсказки. */
 enum class TourEnd { Finished, Closed, BackedOut }
@@ -43,7 +45,7 @@ fun TourScreen(only: TourChapter?, onEnd: (TourEnd) -> Unit, from: Int = 0) {
     val density = LocalDensity.current
     anchors.wanted = step.targets
     anchors.turn = index
-    with(density) { anchors.room = 260.dp.toPx() }
+    with(density) { anchors.room = ChaiTour.room.toPx() }
 
     Box(Modifier.fillMaxSize()) {
         // Экран под подсказкой только для глаз: ни касаний, ни чтения вслух

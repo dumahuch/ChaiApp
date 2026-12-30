@@ -7,12 +7,14 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.chaiapp.R
 import app.chaiapp.core.data.Tea
-import app.chaiapp.core.tea.TeaGroup
 import app.chaiapp.core.tea.NumbersFrom
+import app.chaiapp.core.tea.TeaGroup
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.tea.Vessel
 import app.chaiapp.core.tea.WaterStage
 import app.chaiapp.core.tea.averageRating
+import app.chaiapp.core.tea.grams
+import app.chaiapp.core.tea.seconds
 import java.math.RoundingMode
 import java.text.DecimalFormatSymbols
 import java.text.NumberFormat
@@ -152,8 +154,6 @@ val NumbersFrom.label: Int
         NumbersFrom.Type -> R.string.numbers_type
     }
 
-/** Точка группы: у пуэра и улуна берём первый их вид. */
-val TeaGroup.dot: TeaType get() = TeaType.entries.first { it.group == this }
 
 @get:StringRes
 val Vessel.label: Int

@@ -1,6 +1,8 @@
 package app.chaiapp.feature.tour
 
+import android.provider.Settings
 import app.chaiapp.R
+import kotlinx.coroutines.flow.filter
 
 enum class TourChapter(val title: Int) {
     Shelf(R.string.tour_ch_shelf),
@@ -67,10 +69,10 @@ fun tourSteps(pets: Boolean): List<TourStep> = with(TourChapter.entries) {
         step(diary, TourScene.History, R.string.tour_diary5, R.string.tour_diary5_text, "month", item = 1),
         step(settings, TourScene.Diary, R.string.tour_set1, R.string.tour_set1_text, "settings"),
         step(settings, TourScene.Helper, R.string.tour_ai, R.string.tour_ai_text, "ai-money", item = 1),
-        // Строки списка настроек: заголовок, ИИ-помощник, затем по два на раздел (подпись и карточка)
+        // Строки списка настроек: заголовок, ИИ-помощник, таймер, данные, общее, объяснение
         step(settings, TourScene.Settings, R.string.tour_set2, R.string.tour_set2_text, "sound", item = 2),
-        step(settings, TourScene.Settings, R.string.tour_set3, R.string.tour_set3_text, "backup", item = 4),
-        step(settings, TourScene.Settings, R.string.tour_icon, R.string.tour_icon_text, "icon", item = 6),
-        step(settings, TourScene.Settings, R.string.tour_set4, R.string.tour_set4_text, "explain", item = 8),
+        step(settings, TourScene.Settings, R.string.tour_set3, R.string.tour_set3_text, "backup", item = 3),
+        step(settings, TourScene.Settings, R.string.tour_icon, R.string.tour_icon_text, "icon", item = 4),
+        step(settings, TourScene.Settings, R.string.tour_set4, R.string.tour_set4_text, "explain", item = 5),
     ).filter { pets || !it.pets }
 }

@@ -47,6 +47,7 @@ import app.chaiapp.feature.brew.BrewTimerService
 import app.chaiapp.feature.brew.TimerState
 import app.chaiapp.feature.brew.secondsLeft
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val DURATIONS = listOf(10, 30, 180)
 
@@ -65,7 +66,7 @@ fun ProbeContent(timer: TimerState, onBack: () -> Unit) {
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .verticalScroll(rememberScrollState())
             .wrapContentWidth(Alignment.CenterHorizontally)
-            .widthIn(max = ChaiSize.contentMax)
+            .widthIn(max = ChaiSize.content)
             .padding(ChaiSpace.s4),
         verticalArrangement = Arrangement.spacedBy(ChaiSpace.s4),
     ) {

@@ -2,59 +2,61 @@ package app.chaiapp.feature.form
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.chaiapp.R
+import app.chaiapp.close
+import app.chaiapp.core.data.Pack
 import app.chaiapp.core.data.PictureKind
+import app.chaiapp.core.data.Tea
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.tea.Vessel
 import app.chaiapp.core.tea.hostOf
+import app.chaiapp.core.tea.infusions
+import app.chaiapp.core.tea.volume
 import app.chaiapp.core.theme.ChaiColors
 import app.chaiapp.core.theme.ChaiShape
 import app.chaiapp.core.theme.ChaiSize
@@ -62,42 +64,56 @@ import app.chaiapp.core.theme.ChaiSpace
 import app.chaiapp.core.theme.ChaiType
 import app.chaiapp.core.theme.colors
 import app.chaiapp.core.ui.ActionRow
+import app.chaiapp.core.ui.CardPadding
 import app.chaiapp.core.ui.ChaiButton
 import app.chaiapp.core.ui.ChaiButtonKind
 import app.chaiapp.core.ui.ChaiCard
 import app.chaiapp.core.ui.ChaiField
+import app.chaiapp.core.ui.ChaiIconButton
 import app.chaiapp.core.ui.ChaiRow
-import app.chaiapp.core.ui.ChaiSelect
-import app.chaiapp.core.ui.ChaiSheet
 import app.chaiapp.core.ui.DangerChoice
-import app.chaiapp.core.ui.DockButtonWidth
-import app.chaiapp.core.ui.DockScreen
+import app.chaiapp.core.ui.Dock
+import app.chaiapp.core.ui.DockAction
 import app.chaiapp.core.ui.FieldLabel
 import app.chaiapp.core.ui.FieldPair
+import app.chaiapp.core.ui.FoldRow
+import app.chaiapp.core.ui.FormPage
 import app.chaiapp.core.ui.Keys
 import app.chaiapp.core.ui.LocalPets
 import app.chaiapp.core.ui.MoreNote
+import app.chaiapp.core.ui.NumberAsk
 import app.chaiapp.core.ui.NumberSheet
-import app.chaiapp.core.ui.PaintingElephant
+import app.chaiapp.core.ui.PageTitle
 import app.chaiapp.core.ui.Pet
+import app.chaiapp.core.ui.PhotoBehind
 import app.chaiapp.core.ui.PickRow
 import app.chaiapp.core.ui.RowsOnlyPadding
 import app.chaiapp.core.ui.RowsPadding
+import app.chaiapp.core.ui.SheetHost
 import app.chaiapp.core.ui.SheetTitle
+import app.chaiapp.core.ui.SideBySide
 import app.chaiapp.core.ui.SplitRow
+import app.chaiapp.core.ui.StepColumn
 import app.chaiapp.core.ui.StepRow
+import app.chaiapp.core.ui.Stepper
 import app.chaiapp.core.ui.SuggestChips
-import app.chaiapp.core.ui.TeaPhoto
-import app.chaiapp.core.ui.TypeDot
 import app.chaiapp.core.ui.VesselPicture
 import app.chaiapp.core.ui.VesselSheet
+import app.chaiapp.core.ui.Words
 import app.chaiapp.core.ui.about
-import app.chaiapp.core.ui.dashedFrame
+import app.chaiapp.core.ui.gramsText
+import app.chaiapp.core.ui.isLowWindow
 import app.chaiapp.core.ui.label
-import app.chaiapp.core.ui.paper
+import app.chaiapp.core.ui.numberText
 import app.chaiapp.core.ui.readyPhoto
+import app.chaiapp.core.ui.secondsText
+import app.chaiapp.core.ui.topLine
 import app.chaiapp.core.ui.tourAnchor
+import app.chaiapp.feature.card.volumeAsk
+import app.chaiapp.open
 import java.io.File
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 class FormActions(
     val onValue: (Field, String) -> Unit = { _, _ -> },
@@ -107,6 +123,16 @@ class FormActions(
     val onVessel: (Vessel) -> Unit = {},
     val onStepVolume: (Int) -> Unit = {},
     val onVolume: (Int) -> Unit = {},
+    /** Число поля целиком и на шаг. */
+    val onNumber: (Field, Double) -> Unit = { _, _ -> },
+    val onStep: (Field, Int) -> Unit = { _, _ -> },
+    /** Проливы способа: Field.Gongfu или Field.Western. */
+    val onInfusion: (Field, Int, Int) -> Unit = { _, _, _ -> },
+    val onStepInfusion: (Field, Int, Int) -> Unit = { _, _, _ -> },
+    /** Ещё пролив; проливов нет совсем: обычные для типа. */
+    val onAddInfusion: (Field) -> Unit = {},
+    val onCutInfusion: (Field) -> Unit = {},
+    val onTaste: (Int, String) -> Unit = { _, _ -> },
     val onCamera: () -> Unit = {},
     val onGallery: () -> Unit = {},
     val onRemovePhoto: () -> Unit = {},
@@ -124,8 +150,13 @@ class FormActions(
 /** Что умеет ИИ на этой форме. [connected]: подключён и включён. */
 data class FormAi(val connected: Boolean = false, val draws: Boolean = false, val drawing: Boolean = false)
 
-private enum class FormSheet { Type, Photo, Draw, DrawPack, DrawTea, Vessel, Volume }
+private enum class FormSheet { Type, Photo, Draw, DrawPack, DrawTea, Vessel, Volume, Number, Infusion, Taste }
 
+/** Поля, спрятанные в сложенных листах: перед переходом к ним лист раскрывается. */
+private val aboutFields = setOf(Field.Taste, Field.Region, Field.Processing, Field.BestVessel, Field.Harvest)
+private val purchaseFields = setOf(Field.PackGrams, Field.Left, Field.Price, Field.Shop)
+
+/** Одна форма на всё: новый чай, ответ ИИ, правка. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FormScreen(
@@ -140,25 +171,45 @@ fun FormScreen(
     shops: List<String> = emptyList(),
 ) {
     var sheet by rememberSaveable { mutableStateOf<FormSheet?>(null) }
+    // О каком числе или проливе спрашивает шторка
+    var asked by rememberSaveable { mutableStateOf(Field.TempMin) }
+    var askedAt by rememberSaveable { mutableIntStateOf(0) }
+    // Какой способ показан; null: тот, для которого выбрана посуда
+    var western by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val method = if (western ?: !form.shownVessel.gongfu) Field.Western else Field.Gongfu
+    var about by rememberSaveable { mutableStateOf(form.fromAi) }
+    var purchase by rememberSaveable { mutableStateOf(false) }
+    // ИИ дозаполнил готовую карточку: видно, что именно
+    val filled = form.ai.isNotEmpty()
+    LaunchedEffect(filled) { if (filled) about = true }
+
     val focus = remember { Field.entries.associateWith { FocusRequester() } }
-    val keyboard = LocalFocusManager.current
+    val infusionsView = remember { BringIntoViewRequester() }
+    var target by rememberSaveable { mutableStateOf<Field?>(null) }
     LaunchedEffect(jumpTo) {
         if (jumpTo != null) {
-            runCatching { focus.getValue(jumpTo).requestFocus() }
+            target = jumpTo
             onJumped()
         }
     }
+    LaunchedEffect(target) {
+        val to = target ?: return@LaunchedEffect
+        if (to == Field.Gongfu || to == Field.Western) western = to == Field.Western
+        if (to in aboutFields) about = true
+        if (to in purchaseFields) purchase = true
+        // Раскрытый лист появляется в следующем кадре
+        repeat(2) { withFrameNanos { } }
+        if (to == Field.Gongfu || to == Field.Western) infusionsView.bringIntoView() else runCatching { focus.getValue(to).requestFocus() }
+        target = null
+    }
+    val keyboard = LocalFocusManager.current
+    val open = { next: FormSheet ->
+        keyboard.clearFocus()
+        sheet = next
+    }
 
     @Composable
-    fun field(
-        field: Field,
-        label: String,
-        modifier: Modifier = Modifier,
-        placeholder: String = "",
-        keys: Keys = Keys.Text,
-        lines: Int = 1,
-        note: String? = null,
-    ) = ChaiField(
+    fun field(field: Field, label: String, modifier: Modifier = Modifier, placeholder: String = "", keys: Keys = Keys.Text, lines: Int = 1, note: String? = null) = ChaiField(
         label = label,
         value = form[field],
         onChange = { actions.onValue(field, it) },
@@ -172,143 +223,111 @@ fun FormScreen(
         focus = focus.getValue(field),
         onLeave = { actions.onLeave(field) },
     )
-
-    // Пока открыта клавиатура, кнопка не отнимает у поля последнее место
-    val typing = WindowInsets.isImeVisible
-    val dock: @Composable ColumnScope.() -> Unit = {
-        val why = missingText(form)
-        ChaiButton(stringResource(if (form.isEdit) R.string.save else R.string.add_to_shelf), actions.onSave, DockButtonWidth, enabled = why == null)
-        if (why != null) Text(why, style = ChaiType.caption, color = ChaiColors.inkSoft, textAlign = TextAlign.Center)
+    val ask = { field: Field ->
+        asked = field
+        open(FormSheet.Number)
     }
-    Box(Modifier.fillMaxSize().paper(form.type?.colors?.tint?.takeIf { form.type != TeaType.Other } ?: ChaiColors.ground)) {
-        DockScreen(dock.takeUnless { typing }) { bottom ->
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                    .wrapContentWidth(Alignment.CenterHorizontally)
-                    .widthIn(max = ChaiSize.contentMax)
-                    .padding(start = ChaiSpace.s4, end = ChaiSpace.s4, bottom = if (typing) ChaiSpace.s4 else bottom + ChaiSpace.s2),
-                verticalArrangement = Arrangement.spacedBy(ChaiSpace.s3),
-            ) {
-                SplitRow(
-                    Modifier.heightIn(min = 72.dp).padding(vertical = ChaiSpace.s3),
-                    left = {
-                        Text(
-                            stringResource(if (form.isEdit) R.string.form_edit else R.string.new_tea),
-                            style = ChaiType.title,
-                            color = ChaiColors.ink,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                    },
-                    right = { ChaiButton(stringResource(R.string.cancel), actions.onCancel, kind = ChaiButtonKind.Text) },
+
+    @Composable
+    fun numberRow(field: Field, title: String, show: @Composable (Double) -> String) = StepRow(
+        title, form.number(field)?.let { show(it) } ?: stringResource(R.string.none),
+        { actions.onStep(field, -1) }, { actions.onStep(field, 1) }, { ask(field) }, ai = field in form.ai,
+    )
+
+    val type = form.type
+    val leaf = type?.colors?.leaf ?: ChaiColors.surface
+    val painting = ai.drawing && LocalPets.current
+    val own = form.photo?.let(photo)
+    val hasPhoto = painting || own != null || type?.readyPhoto() != null
+    val scroll = rememberScrollState()
+    val why = missingText(form)
+    FormPage(
+        Dock(DockAction(stringResource(if (form.isEdit) R.string.save else R.string.add_to_shelf), actions.onSave, enabled = why == null), hint = why),
+        type, scroll,
+        behind = { if (hasPhoto) PhotoBehind(type, own, scroll, painting) },
+        top = if (!hasPhoto) null else if (isLowWindow()) ChaiSize.overPhotoFormLow else ChaiSize.overPhotoForm,
+        corner = if (!hasPhoto) null else ({ ChaiIconButton(R.drawable.ic_close, stringResource(R.string.close), actions.onCancel, onPhoto = true) }),
+    ) {
+        if (!hasPhoto) PageTitle(stringResource(if (form.isEdit) R.string.form_edit else R.string.new_tea), actions.onCancel)
+        if (type != null || own != null) PhotoBar(ai.drawing, importing, own != null) { open(FormSheet.Photo) }
+        if (form.fromAi) CheckCard(form, onNext = { target = it }, onSource = actions.onSource)
+
+        ChaiCard(tint = leaf, padding = RowsPadding) {
+            field(Field.Name, stringResource(R.string.field_name), Modifier.padding(bottom = ChaiSpace.s2).tourAnchor("form-name", ChaiShape.fieldCorner), placeholder = stringResource(R.string.field_name_example))
+            ChaiRow(
+                stringResource(R.string.field_type), Modifier.tourAnchor("form-type", 0.dp), first = true, ai = form.aiType,
+                value = stringResource(type?.label ?: R.string.choose), soft = type == null, onClick = { open(FormSheet.Type) },
+            )
+            if (type != null) {
+                ChaiRow(
+                    stringResource(R.string.vessel_plan), caption = advice(form)?.takeIf { !form[Field.BestVessel].equals(stringResource(form.shownVessel.label), ignoreCase = true) }, value = stringResource(form.shownVessel.label),
+                    picture = { VesselPicture(form.shownVessel) }, onClick = { open(FormSheet.Vessel) },
                 )
-                if (form.fromAi) {
-                    CheckCard(form, onNext = { runCatching { focus.getValue(it).requestFocus() } }, onSource = actions.onSource)
-                } else if (form.isEdit && ai.connected && form.holes.isNotEmpty()) {
-                    ChaiCard(padding = RowsOnlyPadding) {
-                        ChaiRow(stringResource(R.string.refill), caption = stringResource(R.string.refill_note), first = true, onClick = actions.onRefill)
-                    }
-                }
-                FormCard {
-                    PhotoBlock(
-                        form, photo, importing, ai.drawing,
-                        onChange = { sheet = FormSheet.Photo },
-                        onRemove = actions.onRemovePhoto,
-                        onDraw = if (ai.connected && ai.draws && !ai.drawing && (form.isEdit || form.fromAi)) ({ sheet = FormSheet.Draw }) else null,
-                    )
-                    field(Field.Name, stringResource(R.string.field_name), Modifier.tourAnchor("form-name", 14.dp), placeholder = stringResource(R.string.field_name_example))
-                    ChaiSelect(
-                        stringResource(R.string.field_type),
-                        form.type?.let { stringResource(it.label) },
-                        stringResource(R.string.choose),
-                        onClick = {
-                            keyboard.clearFocus()
-                            sheet = FormSheet.Type
-                        },
-                        modifier = Modifier.tourAnchor("form-type", 14.dp),
-                        ai = form.aiType,
-                        leading = form.type?.let { type -> { TypeDot(type) } },
-                    )
-                }
-                FormCard(
-                    stringResource(R.string.form_brewing),
-                    note = {
-                        // Пока числа из таблицы типа. Вписано своё: пометка не нужна
-                        if (form.fromScheme) MoreNote(stringResource(R.string.scheme_note), stringResource(R.string.scheme_note_more))
-                    },
-                ) {
-                    // Что ИИ посоветовал для этого чая. Выбор посуды это не меняет
-                    val advised = form[Field.BestVessel].takeIf { Field.BestVessel in form.ai && it.isNotBlank() }
-                    ChaiSelect(
-                        stringResource(R.string.vessel_plan),
-                        stringResource(form.shownVessel.label),
-                        stringResource(R.string.choose),
-                        onClick = {
-                            keyboard.clearFocus()
-                            sheet = FormSheet.Vessel
-                        },
-                        hint = advised?.let { stringResource(R.string.vessel_advised, it.inSentence()) },
-                        leading = { VesselPicture(form.shownVessel) },
-                    )
-                    val volume = stringResource(R.string.millilitres, form.volume)
-                    StepRow(
-                        stringResource(R.string.volume), volume,
-                        lessLabel = stringResource(R.string.volume_less), moreLabel = stringResource(R.string.volume_more),
-                        typeLabel = stringResource(R.string.type_number, stringResource(R.string.volume), volume),
-                        onLess = { actions.onStepVolume(-1) }, onMore = { actions.onStepVolume(1) },
-                        onType = {
-                            keyboard.clearFocus()
-                            sheet = FormSheet.Volume
-                        },
-                        first = true,
-                    )
-                    FieldPair(
-                        { field(Field.TempMin, stringResource(R.string.field_temp_min), it, keys = Keys.Whole) },
-                        { field(Field.TempMax, stringResource(R.string.field_temp_max), it, keys = Keys.Whole) },
-                    )
-                    StepRow(
-                        stringResource(R.string.field_rinses), form.rinses.toString(),
-                        lessLabel = stringResource(R.string.rinses_less), moreLabel = stringResource(R.string.rinses_more), typeLabel = "",
-                        onLess = { actions.onRinses(-1) }, onMore = { actions.onRinses(1) }, onType = null, first = true,
-                    )
-                    if (form.rinses > 0) {
-                        FieldPair(
-                            { field(Field.RinseSec, stringResource(R.string.field_rinse), it, keys = Keys.Whole) },
-                            { field(Field.Rest, stringResource(R.string.field_rest), it, keys = Keys.Whole) },
-                        )
-                    }
-                    field(Field.Gongfu, stringResource(R.string.field_gongfu), placeholder = "10, 15, 20, 25", keys = Keys.Seconds)
-                    field(
-                        Field.GongfuNotes, stringResource(R.string.field_notes),
-                        placeholder = stringResource(R.string.field_notes_example),
-                        lines = maxOf(3, form[Field.GongfuNotes].count { it == '\n' } + 1),
-                    )
-                    field(Field.Western, stringResource(R.string.field_western), placeholder = "120, 150", keys = Keys.Seconds)
-                    Column(verticalArrangement = Arrangement.spacedBy(ChaiSpace.s1)) {
-                        FieldLabel(stringResource(R.string.field_ratio))
-                        FieldPair(
-                            { field(Field.GongfuRatio, stringResource(R.string.ratio_gongfu), it, keys = Keys.Decimal) },
-                            { field(Field.WesternRatio, stringResource(R.string.ratio_western), it, keys = Keys.Decimal) },
-                        )
-                    }
-                }
-                FormCard(stringResource(R.string.about_tea)) {
+                StepRow(
+                    stringResource(R.string.volume), stringResource(R.string.millilitres, form.volume),
+                    { actions.onStepVolume(-1) }, { actions.onStepVolume(1) }, { open(FormSheet.Volume) },
+                )
+            }
+        }
+        if (type == null) return@FormPage
+
+        ChaiCard(title = stringResource(R.string.form_water), tint = leaf, padding = RowsPadding) {
+            @Composable
+            fun degrees(field: Field, title: Int, modifier: Modifier) = StepColumn(
+                stringResource(title), form.number(field)?.let { stringResource(R.string.degrees, it.toInt()) } ?: stringResource(R.string.none),
+                { actions.onStep(field, -1) }, { actions.onStep(field, 1) }, { ask(field) }, modifier, ai = field in form.ai,
+            )
+            Box(Modifier.padding(top = ChaiSpace.s2, bottom = ChaiSpace.s2)) {
+                SideBySide(ChaiSize.pairColumn, { degrees(Field.TempMin, R.string.temp_from, it) }, { degrees(Field.TempMax, R.string.temp_to, it) })
+            }
+            StepRow(
+                stringResource(R.string.field_rinses), if (form.rinses == 0) stringResource(R.string.none) else form.rinses.toString(),
+                { actions.onRinses(-1) }, { actions.onRinses(1) }, null, ai = Field.RinseSec in form.ai,
+            )
+            if (form.rinses > 0) {
+                numberRow(Field.RinseSec, stringResource(R.string.rinse)) { secondsText(it.toInt()) }
+                numberRow(Field.Rest, stringResource(R.string.leaf_rest)) { if (it == 0.0) stringResource(R.string.none) else secondsText(it.toInt()) }
+            }
+            // Пока числа из таблицы типа. Вписано своё: пометка не нужна
+            if (form.fromScheme) MoreNote(stringResource(R.string.scheme_note), stringResource(R.string.scheme_note_more))
+        }
+
+        InfusionsForm(
+            form, method, Modifier.bringIntoViewRequester(infusionsView), leaf, actions,
+            onMethod = { western = it == Field.Western },
+            onNumber = ask,
+            onInfusion = {
+                askedAt = it
+                open(FormSheet.Infusion)
+            },
+            onTaste = {
+                askedAt = it
+                open(FormSheet.Taste)
+            },
+        )
+
+        ChaiCard(tint = leaf, padding = RowsOnlyPadding) {
+            val inside = form[Field.Taste].ifBlank { form[Field.Region] }
+            FoldRow(stringResource(R.string.about_tea), about, { about = !about }, inside.ifBlank { stringResource(R.string.optional) }, soft = inside.isBlank()) {
+                FoldBody {
                     field(Field.Taste, stringResource(R.string.field_taste), placeholder = stringResource(R.string.field_taste_example))
                     field(Field.Region, stringResource(R.string.region))
                     field(Field.Processing, stringResource(R.string.processing))
                     field(Field.BestVessel, stringResource(R.string.best_vessel))
                     field(Field.Harvest, stringResource(R.string.harvest), placeholder = stringResource(R.string.harvest_example))
                 }
-                FormCard(stringResource(R.string.form_purchase)) {
+            }
+        }
+        ChaiCard(tint = leaf, padding = RowsOnlyPadding) {
+            val inside = purchaseText(form)
+            FoldRow(stringResource(R.string.form_purchase), purchase, { purchase = !purchase }, inside ?: stringResource(R.string.optional), soft = inside == null) {
+                FoldBody {
                     FieldPair(
                         { field(Field.PackGrams, stringResource(R.string.field_pack), it, keys = Keys.Decimal) },
                         { field(Field.Left, stringResource(R.string.field_left), it, keys = Keys.Decimal, note = if (form.stocked) null else stringResource(R.string.field_left_hint)) },
                     )
                     field(Field.Price, stringResource(R.string.price_field, currency), keys = Keys.Decimal)
-                    Column(verticalArrangement = Arrangement.spacedBy(ChaiSpace.s1)) {
+                    Column {
                         field(Field.Shop, stringResource(R.string.shop))
                         SuggestChips(shops, form[Field.Shop]) {
                             keyboard.clearFocus()
@@ -316,71 +335,212 @@ fun FormScreen(
                         }
                     }
                 }
-                FormCard { field(Field.Note, stringResource(R.string.my_note), lines = 2) }
+            }
+        }
+        ChaiCard(tint = leaf) { field(Field.Note, stringResource(R.string.my_note), lines = 2) }
+
+        val refill = form.isEdit && ai.connected && form.holes.isNotEmpty()
+        val draw = ai.connected && ai.draws && !ai.drawing && (form.isEdit || form.fromAi)
+        if (refill || draw) {
+            ChaiCard(tint = leaf, padding = RowsOnlyPadding) {
+                if (refill) ChaiRow(stringResource(R.string.refill), caption = stringResource(R.string.refill_note), first = true, onClick = actions.onRefill)
+                if (draw) ChaiRow(stringResource(R.string.redraw), caption = stringResource(R.string.ai_draws_note), first = !refill, onClick = { open(FormSheet.Draw) })
             }
         }
     }
 
     val close = { sheet = null }
-    when (sheet) {
-        FormSheet.Type -> ChaiSheet(close) {
-            TypeSheet(form.type) {
-                actions.onType(it)
-                close()
-            }
-        }
-        FormSheet.Photo -> ChaiSheet(close) {
-            SheetTitle(stringResource(R.string.own_photo))
-            ActionRow(R.drawable.ic_camera, stringResource(R.string.photo_take), first = true, onClick = {
-                close()
-                actions.onCamera()
-            })
-            ActionRow(R.drawable.ic_picture, stringResource(R.string.photo_pick), onClick = {
-                close()
-                actions.onGallery()
-            })
-        }
-        FormSheet.Draw -> ChaiSheet(close) {
-            DrawKinds(form.ask) { kind, fromPhoto ->
-                if (fromPhoto) {
-                    sheet = if (kind == PictureKind.Pack) FormSheet.DrawPack else FormSheet.DrawTea
-                } else {
+    fun closing(action: () -> Unit) = {
+        close()
+        action()
+    }
+    SheetHost(sheet, { sheet = null }) { shown ->
+        when (shown) {
+            FormSheet.Type -> {
+                TypeSheet(form.type) {
+                    actions.onType(it)
                     close()
-                    actions.onDraw(kind)
                 }
             }
-        }
-        FormSheet.DrawPack, FormSheet.DrawTea -> ChaiSheet(close) {
-            val kind = if (sheet == FormSheet.DrawPack) PictureKind.Pack else PictureKind.Tea
-            SheetTitle(stringResource(if (kind == PictureKind.Pack) R.string.redraw_pack_note else R.string.redraw_tea_photo_note), stringResource(R.string.ai_draws_note))
-            ActionRow(R.drawable.ic_camera, stringResource(R.string.photo_take), first = true, onClick = {
-                close()
-                actions.onDrawCamera(kind)
-            })
-            ActionRow(R.drawable.ic_picture, stringResource(R.string.photo_pick), onClick = {
-                close()
-                actions.onDrawGallery(kind)
-            })
-        }
-        FormSheet.Vessel -> ChaiSheet(close) {
-            VesselSheet(form.vessels, form.shownVessel) {
-                close()
-                actions.onVessel(it)
+            FormSheet.Photo -> {
+                SheetTitle(stringResource(R.string.own_photo))
+                ActionRow(R.drawable.ic_camera, stringResource(R.string.photo_take), closing(actions.onCamera), first = true)
+                ActionRow(R.drawable.ic_picture, stringResource(R.string.photo_pick), closing(actions.onGallery))
+                if (form.photo != null) {
+                    ChaiButton(
+                        stringResource(if (type?.readyPhoto() != null) R.string.photo_back_to_ready else R.string.photo_remove),
+                        closing(actions.onRemovePhoto), Modifier.offset(x = -ChaiSpace.s3), ChaiButtonKind.Text,
+                    )
+                }
+            }
+            FormSheet.Draw -> {
+                DrawKinds(form.ask, onReady = if (form.photo != null && type?.readyPhoto() != null) closing(actions.onRemovePhoto) else null) { kind, fromPhoto ->
+                    if (fromPhoto) {
+                        sheet = if (kind == PictureKind.Pack) FormSheet.DrawPack else FormSheet.DrawTea
+                    } else {
+                        close()
+                        actions.onDraw(kind)
+                    }
+                }
+            }
+            FormSheet.DrawPack, FormSheet.DrawTea -> {
+                val kind = if (shown == FormSheet.DrawPack) PictureKind.Pack else PictureKind.Tea
+                SheetTitle(stringResource(if (kind == PictureKind.Pack) R.string.redraw_pack_note else R.string.redraw_tea_photo_note), stringResource(R.string.ai_draws_note))
+                ActionRow(R.drawable.ic_camera, stringResource(R.string.photo_take), closing { actions.onDrawCamera(kind) }, first = true)
+                ActionRow(R.drawable.ic_picture, stringResource(R.string.photo_pick), closing { actions.onDrawGallery(kind) })
+            }
+            FormSheet.Vessel -> {
+                VesselSheet(stringResource(R.string.vessel_plan), form.vessels, form.shownVessel, advice(form)) {
+                    close()
+                    western = null
+                    actions.onVessel(it)
+                }
+            }
+            FormSheet.Volume -> {
+                NumberSheet(volumeAsk(form.volume)) {
+                    close()
+                    actions.onVolume(it.toInt())
+                }
+            }
+            FormSheet.Number -> {
+                NumberSheet(numberAsk(form, asked)) {
+                    close()
+                    actions.onNumber(asked, it)
+                }
+            }
+            FormSheet.Infusion -> {
+                val name = stringResource(R.string.infusion_number, askedAt + 1)
+                NumberSheet(NumberAsk(name, stringResource(R.string.infusion_field, askedAt + 1), form.infusions(method).getOrNull(askedAt)?.toString().orEmpty(), method.rule.range)) {
+                    close()
+                    actions.onInfusion(method, askedAt, it.toInt())
+                }
+            }
+            FormSheet.Taste -> {
+                var text by rememberSaveable { mutableStateOf(form.taste(askedAt)) }
+                val save = closing { actions.onTaste(askedAt, text.trim()) }
+                val here = remember { FocusRequester() }
+                LaunchedEffect(Unit) { here.requestFocus() }
+                SheetTitle(stringResource(R.string.infusion_number, askedAt + 1))
+                ChaiField(stringResource(R.string.taste_field), text, { text = it.take(TASTE_MAX) }, placeholder = stringResource(R.string.taste_example), focus = here, onDone = save)
+                ChaiButton(stringResource(R.string.done), save, Modifier.padding(top = ChaiSpace.s4).fillMaxWidth())
             }
         }
-        FormSheet.Volume -> ChaiSheet(close) {
-            NumberSheet(volume = true, form.volume.toString()) {
-                close()
-                actions.onVolume(it.toInt())
-            }
-        }
-        null -> Unit
     }
 }
 
-/** Что нарисовать. Снимки, по которым ИИ заполнил карточку, второй раз не просим. [onPick]: выбор и нужен ли новый снимок. */
+private const val TASTE_MAX = 30
+
 @Composable
-fun DrawKinds(ask: AskData, onPick: (PictureKind, Boolean) -> Unit) {
+private fun FoldBody(content: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.padding(bottom = ChaiSpace.s3), verticalArrangement = Arrangement.spacedBy(ChaiSpace.s4), content = content)
+
+/** «Советуем: исинский чайник»: посуда из ответа ИИ. Выбор человека её не меняет. */
+@Composable
+private fun advice(form: FormState): String? =
+    form[Field.BestVessel].takeIf { Field.BestVessel in form.ai && it.isNotBlank() }?.let { stringResource(R.string.vessel_advised, it.inSentence()) }
+
+/** «62 г из 100» в сложенном листе «Покупка». */
+@Composable
+private fun purchaseText(form: FormState): String? {
+    val pack = form.number(Field.PackGrams) ?: return form[Field.Shop].ifBlank { null }
+    val left = form.number(Field.Left)
+    return if (left == null || left == pack) gramsText(pack) else stringResource(R.string.left_of, gramsText(left), numberText(pack))
+}
+
+@Composable
+private fun numberAsk(form: FormState, field: Field): NumberAsk {
+    val (question, label) = when (field) {
+        Field.TempMin -> R.string.temp_from to R.string.field_temp_min
+        Field.TempMax -> R.string.temp_to_question to R.string.field_temp_max
+        Field.RinseSec -> R.string.rinse to R.string.field_rinse
+        Field.Rest -> R.string.leaf_rest to R.string.field_rest
+        else -> R.string.field_ratio to R.string.field_ratio_grams
+    }
+    return NumberAsk(stringResource(question), stringResource(label), form.number(field)?.let { numberText(it) }.orEmpty(), field.rule.range, field.rule.decimal)
+}
+
+/** Проливы: способ двумя словами, граммы на 100 мл и время каждого овалом. Вкус вписывается касанием строки. */
+@Composable
+private fun InfusionsForm(
+    form: FormState,
+    method: Field,
+    modifier: Modifier,
+    tint: Color,
+    actions: FormActions,
+    onMethod: (Field) -> Unit,
+    onNumber: (Field) -> Unit,
+    onInfusion: (Int) -> Unit,
+    onTaste: (Int) -> Unit,
+) {
+    val gongfu = method == Field.Gongfu
+    val seconds = form.infusions(method)
+    val error = form.errors[method]?.let { stringResource(it.text, *it.args.toTypedArray()) }
+    ChaiCard(modifier, stringResource(R.string.form_infusions), tint) {
+        val methods = listOf(Field.Gongfu to stringResource(R.string.method_gongfu), Field.Western to stringResource(R.string.method_western))
+        Words(methods, method, stringResource(R.string.method), onMethod)
+        if (seconds.isEmpty()) {
+            val text = error ?: when {
+                method in form.none -> stringResource(R.string.infusions_not_found)
+                gongfu -> stringResource(R.string.infusions_none_gongfu)
+                else -> stringResource(R.string.infusions_none_western)
+            }
+            Text(text, style = ChaiType.body, color = if (error != null) ChaiColors.danger else ChaiColors.inkSoft)
+            ChaiButton(stringResource(R.string.infusions_seed), { actions.onAddInfusion(method) }, Modifier.padding(top = ChaiSpace.s3).fillMaxWidth(), ChaiButtonKind.Second)
+            return@ChaiCard
+        }
+        val ratio = if (gongfu) Field.GongfuRatio else Field.WesternRatio
+        StepRow(
+            stringResource(R.string.field_ratio), form.number(ratio)?.let { gramsText(it) } ?: stringResource(R.string.none),
+            { actions.onStep(ratio, -1) }, { actions.onStep(ratio, 1) }, { onNumber(ratio) }, first = true, ai = ratio in form.ai,
+        )
+        Box(Modifier.fillMaxWidth().topLine().padding(top = ChaiSpace.s3)) { FieldLabel(stringResource(R.string.infusions_time), method in form.ai) }
+        if (error != null) Text(error, style = ChaiType.caption, color = ChaiColors.danger)
+        seconds.forEachIndexed { index, time ->
+            val name = stringResource(R.string.infusion_number, index + 1)
+            SplitRow(
+                Modifier.topLine(index > 0).heightIn(min = ChaiSize.touch).padding(vertical = ChaiSpace.s1),
+                left = { if (gongfu) TasteLabel(index, name, form.taste(index)) { onTaste(index) } else Text(name, style = ChaiType.body, color = ChaiColors.ink) },
+                right = {
+                    Stepper(name, secondsText(time), { actions.onStepInfusion(method, index, -1) }, { actions.onStepInfusion(method, index, 1) }, { onInfusion(index) })
+                },
+            )
+        }
+        Box(Modifier.padding(top = ChaiSpace.s3)) {
+            val cut: @Composable (Modifier) -> Unit = {
+                ChaiButton(stringResource(R.string.infusion_cut, seconds.size), { actions.onCutInfusion(method) }, it, ChaiButtonKind.Second)
+            }
+            if (seconds.size < FormState.MAX_INFUSIONS) {
+                SideBySide(ChaiSize.duoColumn, { ChaiButton(stringResource(R.string.timer_another), { actions.onAddInfusion(method) }, it, ChaiButtonKind.Second) }, cut)
+            } else {
+                cut(Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+/** «3 – какао» с карандашом: касание открывает шторку вкуса. */
+@Composable
+private fun TasteLabel(index: Int, name: String, taste: String, onClick: () -> Unit) {
+    val label = stringResource(R.string.taste_label, name)
+    Row(
+        Modifier.heightIn(min = ChaiSize.touch).clickable(role = Role.Button, onClickLabel = label, onClick = onClick),
+        horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            buildAnnotatedString {
+                append(if (taste.isEmpty()) name else "${index + 1}")
+                if (taste.isNotEmpty()) withStyle(ChaiType.body.toSpanStyle().copy(color = ChaiColors.inkSoft)) { append(" – $taste") }
+            },
+            style = ChaiType.body, color = ChaiColors.ink, modifier = Modifier.weight(1f, fill = false),
+        )
+        Icon(painterResource(R.drawable.ic_pen), null, Modifier.size(ChaiSize.iconSmall), tint = ChaiColors.inkSoft)
+    }
+}
+
+/** Что нарисовать. Снимки, по которым ИИ заполнил карточку, второй раз не просим. [onPick]: выбор и нужен ли новый снимок. [onReady]: вернуть готовую, она бесплатная. */
+@Composable
+fun DrawKinds(ask: AskData, onReady: (() -> Unit)? = null, onPick: (PictureKind, Boolean) -> Unit) {
     SheetTitle(stringResource(R.string.redraw_kind), stringResource(R.string.ai_draws_note))
     val same = stringResource(R.string.redraw_same_photos)
     ActionRow(
@@ -393,6 +553,7 @@ fun DrawKinds(ask: AskData, onPick: (PictureKind, Boolean) -> Unit) {
         ActionRow(R.drawable.ic_leaf, stringResource(R.string.redraw_tea_photo), { onPick(PictureKind.Tea, true) }, caption = stringResource(R.string.redraw_tea_photo_note))
         ActionRow(R.drawable.ic_leaf, stringResource(R.string.redraw_tea_type), { onPick(PictureKind.Tea, false) }, caption = stringResource(R.string.redraw_tea_type_note))
     }
+    if (onReady != null) ActionRow(R.drawable.ic_picture, stringResource(R.string.picture_ready), onReady, caption = stringResource(R.string.picture_ready_note))
 }
 
 /** Над карточкой от ИИ: просьба проверить, чего не хватает и откуда цифры. */
@@ -400,12 +561,13 @@ fun DrawKinds(ask: AskData, onPick: (PictureKind, Boolean) -> Unit) {
 private fun CheckCard(form: FormState, onNext: (Field) -> Unit, onSource: (String) -> Unit) {
     val waiting = form.waitingFields
     val from = form.numbersFrom?.let { stringResource(it.label) }
-    ChaiCard(Modifier.tourAnchor("check"), tint = form.type?.colors?.tint ?: ChaiColors.surface, padding = RowsPadding) {
-        Row(horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s3)) {
+    val rows = waiting.isNotEmpty() || from != null || form.sources.isNotEmpty()
+    ChaiCard(Modifier.tourAnchor("check"), tint = form.type?.colors?.leaf ?: ChaiColors.surface, padding = if (rows) RowsPadding else CardPadding) {
+        Row(Modifier.padding(bottom = if (rows) ChaiSpace.s2 else 0.dp), horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s3), verticalAlignment = Alignment.CenterVertically) {
             if (form.low && LocalPets.current) {
-                Pet(R.drawable.monkey_search, 68.dp, stringResource(R.string.check_low_picture))
+                Pet(R.drawable.monkey_search, ChaiSize.petLens, stringResource(R.string.check_low_picture))
             } else {
-                Image(ImageBitmap.imageResource(R.drawable.leaf_2), null, Modifier.size(36.dp))
+                Image(ImageBitmap.imageResource(R.drawable.leaf_2), null, Modifier.size(ChaiSize.leaf))
             }
             Column(Modifier.weight(1f)) {
                 Text(
@@ -415,88 +577,34 @@ private fun CheckCard(form: FormState, onNext: (Field) -> Unit, onSource: (Strin
                 Text(stringResource(if (form.low) R.string.check_low_text else R.string.check_text), style = ChaiType.caption, color = ChaiColors.inkSoft)
             }
         }
-        if (waiting.isNotEmpty() || from != null || form.sources.isNotEmpty()) Box(Modifier.size(ChaiSpace.s2))
-        if (from != null) ChaiRow(stringResource(R.string.numbers_from), caption = if (form.numbersEdited) stringResource(R.string.numbers_edited) else null, value = from, first = true)
-        form.sources.firstOrNull()?.let { link -> ChaiRow(stringResource(R.string.source), value = hostOf(link), first = from == null, onClick = { onSource(link) }) }
-        if (waiting.isNotEmpty()) {
-            ChaiRow(pluralStringResource(R.plurals.check_waiting, waiting.size, waiting.size), first = from == null && form.sources.isEmpty(), onClick = { onNext(waiting.first()) })
-        }
+        if (waiting.isNotEmpty()) ChaiRow(pluralStringResource(R.plurals.check_waiting, waiting.size, waiting.size), onClick = { onNext(waiting.first()) })
+        if (from != null) ChaiRow(stringResource(R.string.numbers_from), caption = if (form.numbersEdited) stringResource(R.string.numbers_edited) else null, value = from)
+        form.sources.firstOrNull()?.let { link -> ChaiRow(stringResource(R.string.source), value = hostOf(link), onClick = { onSource(link) }) }
     }
 }
 
+/** Над листами, поверх фото: «Рисую картинку…» и кнопка своего фото. */
 @Composable
-private fun FormCard(title: String? = null, note: @Composable () -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
-    ChaiCard(gap = ChaiSpace.s4) {
-        if (title != null) {
-            Column {
-                Text(title, style = ChaiType.card, color = ChaiColors.ink, modifier = Modifier.semantics { heading() })
-                note()
-            }
-        }
-        content()
-    }
-}
-
-@Composable
-private fun PhotoBlock(
-    form: FormState,
-    photo: (String) -> File,
-    importing: Boolean,
-    drawing: Boolean,
-    onChange: () -> Unit,
-    onRemove: () -> Unit,
-    onDraw: (() -> Unit)?,
-) {
-    val ready = form.type?.readyPhoto() != null
-    val empty = form.photo == null && !ready
-    Column(verticalArrangement = Arrangement.spacedBy(ChaiSpace.s2)) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(1.6f)
-                .clip(ChaiShape.field),
-        ) {
-            if (drawing && LocalPets.current) {
-                // Снизу кнопка своего фото: слонёнок сидит над ней
-                PaintingElephant(form.type, PaddingValues(top = ChaiSpace.s2, bottom = ChaiSize.touch + ChaiSpace.s2), Modifier.fillMaxSize())
-            } else {
-                TeaPhoto(form.type, form.photo?.let(photo), 960, Modifier.fillMaxSize(), stringResource(R.string.photo_of_tea).takeUnless { empty })
-                if (empty) Box(Modifier.fillMaxSize().padding(1.dp).dashedFrame())
-            }
+private fun PhotoBar(drawing: Boolean, importing: Boolean, replace: Boolean, onChange: () -> Unit) {
+    // Рядом, если оба помещаются целиком, иначе друг под другом
+    SplitRow(
+        Modifier.widthIn(max = ChaiSize.content), leftMin = ChaiSize.content, gap = ChaiSpace.s3,
+        left = {
             if (drawing) {
                 Text(
-                    stringResource(R.string.drawing), style = ChaiType.caption, color = ChaiColors.ink,
-                    modifier = Modifier.align(Alignment.TopStart).padding(ChaiSpace.s2).background(ChaiColors.surfaceHigh, ChaiShape.pill)
-                        .padding(horizontal = ChaiSpace.s3, vertical = ChaiSpace.s1).semantics { liveRegion = LiveRegionMode.Polite },
+                    stringResource(R.string.drawing), style = ChaiType.label, color = ChaiColors.ink,
+                    modifier = Modifier.background(ChaiColors.surface, ChaiShape.pill)
+                        .padding(horizontal = ChaiSpace.s3, vertical = ChaiSpace.s2).semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
+        },
+        right = {
             ChaiButton(
-                stringResource(if (importing) R.string.photo_loading else if (form.photo != null) R.string.photo_replace else R.string.own_photo),
-                onChange,
-                Modifier.align(Alignment.BottomEnd).padding(ChaiSpace.s2),
-                ChaiButtonKind.Second,
-                enabled = !importing,
-                icon = R.drawable.ic_picture,
+                stringResource(if (importing) R.string.photo_loading else if (replace) R.string.photo_replace else R.string.own_photo),
+                onChange, Modifier.background(ChaiColors.surface, ChaiShape.pill), ChaiButtonKind.Second, enabled = !importing, icon = R.drawable.ic_picture,
             )
-        }
-        if (form.photo != null) {
-            // Кнопка без фона: сдвигаем, чтобы её текст встал по левому краю
-            ChaiButton(
-                stringResource(if (ready) R.string.photo_back_to_ready else R.string.photo_remove),
-                onRemove,
-                Modifier.offset(x = -ChaiSpace.s3),
-                ChaiButtonKind.Text,
-            )
-        } else if (!drawing) {
-            val text = when {
-                ready -> R.string.photo_ready
-                form.type != null -> R.string.photo_none
-                else -> R.string.photo_choose_type
-            }
-            Text(stringResource(text), style = ChaiType.caption, color = ChaiColors.inkSoft)
-        }
-        if (onDraw != null) ChaiButton(stringResource(R.string.redraw), onDraw, Modifier.offset(x = -ChaiSpace.s3), ChaiButtonKind.Text, enabled = !importing)
-    }
+        },
+    )
 }
 
 /** Название посуды посреди фразы: русское пишется с маленькой, английское как есть. */
@@ -527,7 +635,7 @@ private fun missingText(form: FormState): String? {
 fun TypeSheet(current: TeaType?, onPick: (TeaType) -> Unit) {
     SheetTitle(stringResource(R.string.type_title))
     TeaType.entries.forEach {
-        PickRow(stringResource(it.label), it == current, { onPick(it) }, caption = stringResource(it.about), dot = it, first = it.ordinal == 0)
+        PickRow(stringResource(it.label), it == current, { onPick(it) }, caption = stringResource(it.about), first = it.ordinal == 0)
     }
 }
 
@@ -539,9 +647,7 @@ fun LeaveSheet(edit: Boolean, fromAi: Boolean, onStay: () -> Unit, onKeep: () ->
         DangerChoice(stringResource(R.string.stay), stringResource(R.string.leave), onStay, onDrop)
     } else {
         SheetTitle(stringResource(R.string.leave_new), stringResource(if (fromAi) R.string.leave_ai_text else R.string.leave_new_text))
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            ChaiButton(stringResource(R.string.keep), onKeep, Modifier.fillMaxWidth())
-            ChaiButton(stringResource(R.string.discard), onDrop, kind = ChaiButtonKind.Danger)
-        }
+        ChaiButton(stringResource(R.string.discard), onDrop, Modifier.fillMaxWidth(), ChaiButtonKind.Danger)
+        ChaiButton(stringResource(R.string.keep), onKeep, Modifier.padding(top = ChaiSpace.s3).fillMaxWidth())
     }
 }
