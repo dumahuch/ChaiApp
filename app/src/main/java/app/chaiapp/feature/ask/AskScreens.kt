@@ -59,6 +59,7 @@ import app.chaiapp.core.ui.Dock
 import app.chaiapp.core.ui.DockAction
 import app.chaiapp.core.ui.FormPage
 import app.chaiapp.core.ui.Keys
+import app.chaiapp.core.ui.LinkField
 import app.chaiapp.core.ui.LocalPets
 import app.chaiapp.core.ui.PageTitle
 import app.chaiapp.core.ui.Scene
@@ -137,16 +138,10 @@ fun AskScreen(form: FormState, ai: AiUi, photo: (String) -> File, importing: Boo
                 )
             }
             ChaiField(stringResource(R.string.ask_name), form[Field.Name], actions.onName, placeholder = stringResource(R.string.field_name_example))
-            Column {
-                ChaiField(
-                    stringResource(R.string.ask_link), form.ask.link, actions.onLink,
-                    placeholder = stringResource(R.string.ask_link_example), info = stringResource(R.string.ask_link_hint), keys = Keys.Link,
-                )
-                if (form.ask.link.isEmpty()) {
-                    // Кнопка без фона: сдвигаем, чтобы её текст встал по левому краю
-                    ChaiButton(stringResource(R.string.ask_link_paste), actions.onPasteLink, Modifier.offset(x = -ChaiSpace.s3), ChaiButtonKind.Text)
-                }
-            }
+            LinkField(
+                stringResource(R.string.ask_link), form.ask.link, actions.onLink, actions.onPasteLink,
+                placeholder = stringResource(R.string.ask_link_example), info = stringResource(R.string.ask_link_hint),
+            )
         }
         if (ai.prefs.draw) {
             ChaiCard(title = stringResource(R.string.picture_title)) {

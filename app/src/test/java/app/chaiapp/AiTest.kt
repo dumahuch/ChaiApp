@@ -9,6 +9,7 @@ import app.chaiapp.core.ai.GeminiClient
 import app.chaiapp.core.ai.PictureRequest
 import app.chaiapp.core.ai.Season
 import app.chaiapp.core.ai.TeaAnswer
+import app.chaiapp.core.ai.VesselRequest
 import app.chaiapp.core.ai.cardSchema
 import app.chaiapp.core.ai.pictureInstruction
 import app.chaiapp.core.data.AiPay
@@ -16,6 +17,7 @@ import app.chaiapp.core.data.AiPrefs
 import app.chaiapp.core.data.PictureKind
 import app.chaiapp.core.tea.NumbersFrom
 import app.chaiapp.core.tea.TeaType
+import app.chaiapp.core.tea.VesselKind
 import app.chaiapp.core.tea.hostOf
 import app.chaiapp.core.tea.linkIn
 import app.chaiapp.core.tea.linkOf
@@ -257,6 +259,20 @@ class AiTest {
 
         val none = serve(200 to reply("Не могу")) { it.picture(secret, PictureRequest("Лун Цзин", TeaType.Green, null, byteArrayOf(1))) } as AiResult.Failed
         assertEquals(AiError.Answer to 9_000L, none.reason to none.cost)
+    }
+
+    @Test
+    fun vesselIsAskedWithoutBackground() {
+        val seen = mutableListOf<Seen>()
+        serve(200 to reply("Не могу"), seen = seen) { it.vessel(secret, VesselRequest(VesselKind.Glass, byteArrayOf(1), byteArrayOf(2))) }
+        val body = JSONObject(seen.single().body)
+        val format = body.getJSONObject("response_format")
+        assertEquals("transparent" to "image/png", format.getString("background") to format.getString("mime_type"))
+        assertEquals("1:1", format.getString("aspect_ratio"))
+        val input = body.getJSONArray("input")
+        assertEquals(listOf("image/jpeg", "image/webp"), listOf(1, 2).map { input.getJSONObject(it).getString("mime_type") })
+        assertTrue("glass teapot" in input.getJSONObject(0).getString("text"))
+        assertFalse(body.getBoolean("store"))
     }
 
     @Test

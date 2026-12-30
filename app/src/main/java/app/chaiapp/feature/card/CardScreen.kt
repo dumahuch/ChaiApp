@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import app.chaiapp.R
 import app.chaiapp.close
 import app.chaiapp.core.data.Brew
+import app.chaiapp.core.data.OwnVessel
 import app.chaiapp.core.data.Pack
 import app.chaiapp.core.data.Tea
 import app.chaiapp.core.data.TeaFull
@@ -50,6 +51,7 @@ import app.chaiapp.core.data.Tweak
 import app.chaiapp.core.tea.GRAMS_RANGE
 import app.chaiapp.core.tea.VOLUME_RANGE
 import app.chaiapp.core.tea.Vessel
+import app.chaiapp.core.tea.VesselKind
 import app.chaiapp.core.tea.WaterStage
 import app.chaiapp.core.tea.activeTweaks
 import app.chaiapp.core.tea.bestVessel
@@ -64,6 +66,7 @@ import app.chaiapp.core.tea.packTotal
 import app.chaiapp.core.tea.recipeGrams
 import app.chaiapp.core.tea.recipeSeconds
 import app.chaiapp.core.tea.seconds
+import app.chaiapp.core.tea.shopLink
 import app.chaiapp.core.tea.vesselsFor
 import app.chaiapp.core.tea.volume
 import app.chaiapp.core.theme.ChaiColors
@@ -85,9 +88,11 @@ import app.chaiapp.core.ui.Dock
 import app.chaiapp.core.ui.DockAction
 import app.chaiapp.core.ui.DockScreen
 import app.chaiapp.core.ui.InfusionRow
+import app.chaiapp.core.ui.KindSheet
 import app.chaiapp.core.ui.LocalPets
 import app.chaiapp.core.ui.NumberAsk
 import app.chaiapp.core.ui.NumberSheet
+import app.chaiapp.core.ui.OwnVesselActions
 import app.chaiapp.core.ui.PhotoBehind
 import app.chaiapp.core.ui.RowsOnlyPadding
 import app.chaiapp.core.ui.RowsPadding
@@ -109,6 +114,7 @@ import app.chaiapp.core.ui.readyPhoto
 import app.chaiapp.core.ui.secondsText
 import app.chaiapp.core.ui.topLine
 import app.chaiapp.core.ui.tourAnchor
+import app.chaiapp.core.ui.vesselName
 import app.chaiapp.core.ui.waterText
 import app.chaiapp.feature.diary.BrewCard
 import app.chaiapp.feature.diary.bestBrew
@@ -124,6 +130,10 @@ class CardActions(
     val onBrew: () -> Unit = {},
     val onEdit: () -> Unit = {},
     val onVessel: (Vessel) -> Unit = {},
+    val onOwnVessel: (OwnVessel) -> Unit = {},
+    /** Вписать время проливов, чтобы заваривать в этой посуде. */
+    val onNoTime: (OwnVessel) -> Unit = {},
+    val onNewVessel: (VesselKind) -> Unit = {},
     val onStepVolume: (Int) -> Unit = {},
     val onStepGrams: (Int) -> Unit = {},
     val onVolume: (Int) -> Unit = {},
@@ -135,11 +145,11 @@ class CardActions(
     val onDelete: () -> Unit = {},
     val onBrewEntry: (Long) -> Unit = {},
     val onLog: () -> Unit = {},
-    /** Открыть страницу, с которой ИИ взял сведения. */
+    /** Открыть страницу магазина или ту, с которой ИИ взял сведения. */
     val onSource: (String) -> Unit = {},
 )
 
-private enum class CardSheet { Vessel, Volume, Grams, Pack, Delete }
+private enum class CardSheet { Vessel, Kind, Volume, Grams, Pack, Delete }
 
 @Composable
 fun CardScreen(
@@ -184,7 +194,7 @@ fun CardScreen(
             verticalArrangement = Arrangement.spacedBy(ChaiSpace.s3),
         ) {
             BrewCard(full, actions, onVessel = { sheet = CardSheet.Vessel }, onVolume = { sheet = CardSheet.Volume }, onGrams = { sheet = CardSheet.Grams })
-            if (full.packTotal > 0) StockCard(full, now, onPack = { sheet = CardSheet.Pack }, onArchive = actions.onArchive)
+            if (full.packTotal > 0) StockCard(full, now, onPack = { sheet = CardSheet.Pack }, actions)
             if (tea.infusions.isNotEmpty()) InfusionsCard(full)
             if (brews.isNotEmpty()) DiaryCard(full, brews, now, actions)
             AboutCard(full, actions.onSource)
@@ -211,9 +221,22 @@ fun CardScreen(
     SheetHost(sheet, { sheet = null }) { shown ->
         when (shown) {
             CardSheet.Vessel -> {
-                VesselSheet(stringResource(R.string.vessel_title), vesselsFor(full.tea), full.tea.vessel) {
+                fun closing(action: (OwnVessel) -> Unit): (OwnVessel) -> Unit = {
+                    close()
+                    action(it)
+                }
+                VesselSheet(
+                    stringResource(R.string.vessel_title), vesselsFor(tea), tea.vessel, tea.ownVessel,
+                    own = OwnVesselActions(closing(actions.onOwnVessel), closing(actions.onNoTime)) { sheet = CardSheet.Kind },
+                ) {
                     actions.onVessel(it)
                     close()
+                }
+            }
+            CardSheet.Kind -> {
+                KindSheet(stringResource(R.string.vessel_kind_new), null) {
+                    close()
+                    actions.onNewVessel(it)
                 }
             }
             CardSheet.Volume -> {
@@ -231,7 +254,7 @@ fun CardScreen(
                 }
             }
             CardSheet.Pack -> {
-                PackSheet(full.packs.lastOrNull(), currency, shops) {
+                PackSheet(full.packs.lastOrNull(), currency, shops, full.shopLink.orEmpty()) {
                     actions.onPack(it)
                     close()
                 }
@@ -279,7 +302,7 @@ private fun BrewCard(full: TeaFull, actions: CardActions, onVessel: () -> Unit, 
             )
         }
         Box(Modifier.height(ChaiSpace.s2))
-        ChaiRow(stringResource(R.string.vessel), value = stringResource(tea.vessel.label), picture = { VesselPicture(tea.vessel) }, onClick = onVessel)
+        ChaiRow(stringResource(R.string.vessel), value = vesselName(tea.vessel, tea.ownVessel), picture = { VesselPicture(tea.vessel, tea.ownVessel) }, onClick = onVessel)
         val volume: @Composable (Modifier) -> Unit = {
             StepColumn(
                 stringResource(R.string.volume), stringResource(R.string.millilitres, tea.volume),
@@ -334,7 +357,7 @@ private fun recipeText(full: TeaFull): String? {
 }
 
 @Composable
-private fun StockCard(full: TeaFull, now: Long, onPack: () -> Unit, onArchive: () -> Unit) {
+private fun StockCard(full: TeaFull, now: Long, onPack: () -> Unit, actions: CardActions) {
     val tea = full.tea
     val left = full.left
     val brews = full.brewsLeft
@@ -358,10 +381,13 @@ private fun StockCard(full: TeaFull, now: Long, onPack: () -> Unit, onArchive: (
             }
         }
         if (full.isLow) {
+            full.shopLink?.let { link ->
+                Box(Modifier.padding(top = ChaiSpace.s2)) { ChaiRow(stringResource(R.string.buy_again), caption = hostOf(link), onClick = { actions.onSource(link) }) }
+            }
             Box(Modifier.padding(top = ChaiSpace.s3)) {
                 val pack: @Composable (Modifier) -> Unit = { ChaiButton(stringResource(R.string.pack_new), onPack, it, ChaiButtonKind.Second) }
                 if (tea.status == TeaStatus.Shelf) {
-                    SideBySide(ChaiSize.duoColumn, pack, { ChaiButton(stringResource(R.string.to_archive), onArchive, it, ChaiButtonKind.Second) })
+                    SideBySide(ChaiSize.duoColumn, pack, { ChaiButton(stringResource(R.string.to_archive), actions.onArchive, it, ChaiButtonKind.Second) })
                 } else {
                     pack(Modifier.fillMaxWidth())
                 }
@@ -479,8 +505,11 @@ private fun AboutCard(full: TeaFull, onSource: (String) -> Unit) {
         R.string.price to price.orEmpty(),
     ).filter { it.second.isNotEmpty() }
     val from = tea.numbersFrom?.takeIf { tea.infusions.isNotEmpty() }
-    val source = tea.sources.firstOrNull()
-    val hasRows = rows.isNotEmpty() || from != null || source != null
+    // Чай кончается: страница магазина уже стоит у остатка. Одну и ту же ссылку дважды не показываем
+    val shop = full.packs.lastOrNull { it.link.isNotEmpty() }?.link
+    val page = shop.takeIf { !full.isLow }
+    val source = tea.sources.firstOrNull()?.takeIf { it != shop && !(shop == null && full.isLow) }
+    val hasRows = rows.isNotEmpty() || from != null || page != null || source != null
     if (!hasRows) return
     TeaSheet(tea, stringResource(R.string.about_tea)) {
         rows.forEachIndexed { index, (title, value) -> ChaiRow(stringResource(title), value = value, first = index == 0) }
@@ -490,6 +519,7 @@ private fun AboutCard(full: TeaFull, onSource: (String) -> Unit) {
                 caption = if (tea.numbersEdited) stringResource(R.string.numbers_edited) else null, first = rows.isEmpty(),
             )
         }
-        if (source != null) ChaiRow(stringResource(R.string.source), value = hostOf(source), first = rows.isEmpty() && from == null, onClick = { onSource(source) })
+        if (page != null) ChaiRow(stringResource(R.string.shop_page), value = hostOf(page), first = rows.isEmpty() && from == null, onClick = { onSource(page) })
+        if (source != null) ChaiRow(stringResource(R.string.source), value = hostOf(source), first = rows.isEmpty() && from == null && page == null, onClick = { onSource(source) })
     }
 }

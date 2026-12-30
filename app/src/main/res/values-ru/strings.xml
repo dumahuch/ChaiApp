@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ChaiApp</string>
-    <string name="tab_teas">Чаи</string>
+    <string name="tab_teas">Полка</string>
     <string name="tab_diary">Дневник</string>
     <string name="brew">Заварить</string>
-    <string name="title_teas">Мои чаи</string>
     <string name="title_diary">Дневник</string>
     <string name="open_probes">Пробный экран</string>
     <string name="back">Назад</string>
@@ -80,7 +79,7 @@
     <string name="vessel_gaiwan">Гайвань</string>
     <string name="vessel_yixing">Исинский чайник</string>
     <string name="vessel_western">Чайник или кружка</string>
-    <string name="vessel_title">Посуда и способ</string>
+    <string name="vessel_title">В чём завариваем?</string>
     <string name="vessel_plan">В чём завариваешь</string>
     <string name="vessel_advised">Советуем: %1$s</string>
     <string name="vessel_gongfu_about">Гунфу: много листа, мало воды, короткие проливы</string>
@@ -564,6 +563,8 @@
     <string name="demo_oolong">Те Гуань Инь</string>
     <string name="demo_red">Дянь Хун</string>
     <string name="demo_white">Бай Му Дань</string>
+    <string name="demo_vessel1">Гайвань для улунов</string>
+    <string name="demo_vessel2">Чайник для пуэра</string>
     <string name="demo_shop">Чайная лавка</string>
     <string name="demo_harvest">Весна 2025</string>
     <string name="demo_record_note">Какао с третьего пролива</string>
@@ -885,4 +886,77 @@
         <item quantity="many">На счёте ≈ %1$s $, хватит примерно на %2$d чаёв</item>
         <item quantity="other">На счёте ≈ %1$s $, хватит примерно на %2$d чая</item>
     </plurals>
+    <!-- Своя посуда -->
+    <string name="shelf_sides">Что на полке</string>
+    <string name="side_teas">Чаи</string>
+    <string name="side_vessels">Посуда</string>
+    <string name="vessel_add">Добавить посуду</string>
+    <string name="vessel_add_own">Добавить свою посуду</string>
+    <string name="vessels_empty">Своей посуды пока нет</string>
+    <string name="vessels_empty_text">Обычные гайвань и чайники уже есть в карточке чая. Добавь свою, и граммы посчитаются под её объём</string>
+    <string name="vessel_drawing">Рисую…</string>
+    <string name="vessels_own">Своя</string>
+    <string name="vessels_standard">Обычная</string>
+    <string name="vessel_no_time_gongfu">У чая нет времени для гунфу, впиши его</string>
+    <string name="vessel_no_time_western">У чая нет времени по-европейски, впиши его</string>
+    <string name="vessel_kind_new">Что добавляем?</string>
+    <string name="vessel_kind_title">Вид посуды</string>
+    <string name="vessel_kind">Вид</string>
+    <string name="vessel_new">Новая посуда</string>
+    <string name="vessel_edit">Посуда</string>
+    <string name="vessel_picture">Картинка</string>
+    <string name="vessel_shoot">Сфотографировать</string>
+    <string name="vessel_shoot_ai">ИИ перерисует акварелью или оставишь само фото</string>
+    <string name="vessel_shoot_plain">Встанет вместо готового рисунка</string>
+    <string name="vessel_gallery_note">Фото или картинка без фона, PNG</string>
+    <string name="vessel_your_photo">Твоё фото</string>
+    <string name="vessel_pick_art">Рисунок</string>
+    <string name="vessel_pick_shot">Фото</string>
+    <string name="vessel_pick_own">Своя</string>
+    <string name="vessel_art_done">Нарисовано по твоему фото</string>
+    <string name="vessel_art_offer">ИИ перерисует акварелью, как готовые, и уберёт фон. Отдельный платный запрос, %s</string>
+    <string name="vessel_shot_note">Фото останется как есть, в рамке</string>
+    <string name="vessel_cutout_note">Картинка без фона, рисовать ничего не нужно</string>
+    <string name="vessel_ready_note">Наш рисунок для этого вида, бесплатно</string>
+    <string name="vessel_drawing_note">Рисую. Можно сохранить и уйти, рисунок встанет сам</string>
+    <string name="vessel_draw">Нарисовать</string>
+    <string name="vessel_draw_again">Нарисовать заново</string>
+    <string name="vessel_draw_failed">Рисунок не вышел. Фото на месте, можно попробовать ещё раз</string>
+    <string name="vessel_connect">Подключить ИИ</string>
+    <string name="vessel_connect_note">Он перерисует фото акварелью</string>
+    <string name="vessel_elephant">Слонёнок рисует твою посуду</string>
+    <string name="vessel_measure">Как узнать объём</string>
+    <string name="vessel_measure_text">Поставь посуду на весы, обнули их и налей воды как обычно. 100 г это 100 мл.</string>
+    <string name="vessel_how">Как завариваешь</string>
+    <string name="vessel_how_gongfu">Много листа, короткие проливы</string>
+    <string name="vessel_how_western">Мало листа, настаивать минутами</string>
+    <string name="vessel_brews">Чаепитий</string>
+    <string name="vessel_favourite">Чаще всего</string>
+    <string name="vessel_add_done">Добавить</string>
+    <string name="vessel_take_ready">Взять готовую</string>
+    <string name="vessel_added">Посуда добавлена</string>
+    <string name="vessel_added_card">Теперь завариваем тут: «%s»</string>
+    <string name="vessel_added_form">Посуда добавлена и выбрана</string>
+    <string name="vessel_delete">Удалить посуду</string>
+    <string name="vessel_delete_text">Записи в дневнике останутся.</string>
+    <plurals name="vessel_delete_teas">
+        <item quantity="one">%d чай перейдёт на обычную посуду.</item>
+        <item quantity="few">%d чая перейдут на обычную посуду.</item>
+        <item quantity="many">%d чаёв перейдут на обычную посуду.</item>
+        <item quantity="other">%d чая перейдут на обычную посуду.</item>
+    </plurals>
+    <string name="vessel_deleted">Посуда удалена</string>
+    <string name="vessel_leave">Сохранить посуду?</string>
+    <string name="vessel_leave_text">Иначе изменения пропадут.</string>
+    <string name="vessel_leave_paid">Рисунок уже оплачен, без сохранения он пропадёт.</string>
+    <string name="vessel_art_ready">Рисунок готов: «%s»</string>
+    <string name="vessel_art_lost">Рисунок не вышел: «%s». Открой посуду, чтобы попробовать снова</string>
+
+    <!-- Страница магазина -->
+    <string name="shop_page">Страница в магазине</string>
+    <string name="shop_page_hint">Чтобы потом купить снова</string>
+    <string name="buy_again">Купить снова</string>
+
+    <string name="tour_shelf4">Посуда стоит рядом</string>
+    <string name="tour_shelf4_text">Добавь свою гайвань или чайник один раз, с объёмом. Потом выбираешь её в карточке чая, и граммы считаются под неё.</string>
 </resources>

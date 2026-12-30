@@ -11,6 +11,7 @@ import androidx.room3.ColumnTypeConverter
 import app.chaiapp.core.tea.NumbersFrom
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.tea.Vessel
+import app.chaiapp.core.tea.VesselKind
 
 /** Gone: карточка удалена, но записи дневника ещё знают имя, тип и фото. */
 enum class TeaStatus { Shelf, Archive, Gone }
@@ -54,7 +55,40 @@ data class Tea(
     @ColumnInfo(defaultValue = "0") val numbersEdited: Boolean = false,
     /** Страницы, с которых ИИ взял сведения. */
     @ColumnInfo(defaultValue = "") val sources: List<String> = emptyList(),
+    /** Своя посуда [OwnVessel]; null: обычная. [vessel] тогда говорит, чьи граммы и время брать. */
+    val ownVessel: Long? = null,
+    /** Сколько воды наливают в каждую свою посуду именно этому чаю. */
+    @ColumnInfo(defaultValue = "") val ownVolumes: Map<Long, Int> = emptyMap(),
 )
+
+/** Что показывать у своей посуды: рисунок ИИ, свой снимок или готовый рисунок вида. */
+enum class VesselPick { Art, Shot, Ready }
+
+/** Своя посуда. Удалённая остаётся с [gone]: на неё ссылается дневник. */
+@Entity(tableName = "vessel")
+data class OwnVessel(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val kind: VesselKind,
+    val gongfu: Boolean,
+    val volume: Int,
+    val createdAt: Long = 0,
+    val pick: VesselPick = VesselPick.Ready,
+    /** Имена файлов в папке фотографий. С прозрачным фоном: [isCutout]. */
+    val shot: String? = null,
+    val art: String? = null,
+    val gone: Boolean = false,
+) {
+    val memory: Vessel get() = kind.memory(gongfu)
+
+    /** Файл картинки; null: готовый рисунок вида. */
+    val picture: String?
+        get() = when (pick) {
+            VesselPick.Art -> art
+            VesselPick.Shot -> shot
+            VesselPick.Ready -> null
+        }
+}
 
 /** Пачка. Граммы уходят сначала из старой. */
 @Entity(
@@ -71,6 +105,8 @@ data class Pack(
     val currency: String = "",
     val harvest: String = "",
     val shop: String = "",
+    /** Страница в магазине, только https: по ней покупают снова. */
+    @ColumnInfo(defaultValue = "") val link: String = "",
 )
 
 /** Поправка к рецепту для одной посуды: граммы на 100 мл или секунды одного шага. */
@@ -112,6 +148,8 @@ data class Brew(
     val auto: Boolean = false,
     /** Сколько граммов ушло из остатка: чая могло быть меньше заварки. Null: запись старше этого счёта. */
     val taken: Double? = null,
+    /** Своя посуда; null: обычная. */
+    val ownVessel: Long? = null,
 )
 
 /** Незаконченная форма целиком. */
@@ -136,6 +174,13 @@ data class BrewFull(
 class Converters {
     @ColumnTypeConverter fun intsToText(value: List<Int>): String = value.joinToString(",")
     @ColumnTypeConverter fun textToInts(value: String): List<Int> = value.split(',').mapNotNull { it.toIntOrNull() }
+
+    @ColumnTypeConverter fun volumesToText(value: Map<Long, Int>): String = value.entries.joinToString(",") { "${it.key}:${it.value}" }
+    @ColumnTypeConverter fun textToVolumes(value: String): Map<Long, Int> = value.split(',').mapNotNull { pair ->
+        val id = pair.substringBefore(':').toLongOrNull()
+        val ml = pair.substringAfter(':', "").toIntOrNull()
+        if (id == null || ml == null) null else id to ml
+    }.toMap()
 
     // Пустые строки внутри нужны: вкус может быть известен у первого и третьего пролива
     @ColumnTypeConverter fun linesToText(value: List<String>): String = value.joinToString("\n")

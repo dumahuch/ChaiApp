@@ -16,6 +16,7 @@ import app.chaiapp.core.data.ChaiDatabase
 import app.chaiapp.core.data.Draft
 import app.chaiapp.core.data.Incoming
 import app.chaiapp.core.data.NewerBackup
+import app.chaiapp.core.data.OwnVessel
 import app.chaiapp.core.data.Pack
 import app.chaiapp.core.data.PhotoStore
 import app.chaiapp.core.data.Setting
@@ -25,17 +26,20 @@ import app.chaiapp.core.data.TeaRepository
 import app.chaiapp.core.data.TeaStatus
 import app.chaiapp.core.data.TimerSound
 import app.chaiapp.core.data.Tweak
+import app.chaiapp.core.data.VesselPick
 import app.chaiapp.core.data.snapshotOf
 import app.chaiapp.core.data.toJson
 import app.chaiapp.core.tea.NumbersFrom
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.tea.Vessel
+import app.chaiapp.core.tea.VesselKind
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -70,16 +74,20 @@ class BackupTest {
         gongfuRatio = 6.5, westernRatio = 1.5, taste = listOf("орех", "сухофрукты"), region = "Юньнань",
         processing = "выдержка", bestVessel = "исин", note = "две\nстроки", photo = "one.jpg", vessel = Vessel.Yixing,
         gaiwanVolume = 110, yixingVolume = 120, westernVolume = 300,
-        numbersFrom = NumbersFrom.Page, numbersEdited = true, sources = listOf("https://shop.example/tea"),
+        numbersFrom = NumbersFrom.Page, numbersEdited = true, sources = listOf("https://shop.example/tea"), ownVessel = 6, ownVolumes = mapOf(6L to 130, 5L to 90),
     )
-    private val gone = tea.copy(id = 7, name = "Удалённый", status = TeaStatus.Gone, photo = null, lastBrewAt = null, gongfuRatio = null, westernRatio = null)
+    private val gone = tea.copy(id = 7, name = "Удалённый", status = TeaStatus.Gone, photo = null, lastBrewAt = null, gongfuRatio = null, westernRatio = null, ownVessel = null, ownVolumes = emptyMap())
     private val original = Snapshot(
         teas = listOf(tea, gone),
-        packs = listOf(Pack(2, 3, 100.0, 42.5, 12.3, "₽", "2019", "Лавка"), Pack(5, 3, 50.0, 50.0, null, "€", "", "")),
+        packs = listOf(Pack(2, 3, 100.0, 42.5, 12.3, "₽", "2019", "Лавка", "https://shop.example/tea"), Pack(5, 3, 50.0, 50.0, null, "€", "", "")),
         tweaks = listOf(Tweak(3, Vessel.Yixing, Tweak.RINSE, 9.0)),
         brews = listOf(
             Brew(4, 3, 100, Vessel.Yixing, 120, 6.5, listOf(5, 10), 5, "хорошо", true, 6.5),
-            Brew(9, 7, 200, Vessel.Gaiwan, 100, 5.0, emptyList(), 0, "", false, null),
+            Brew(9, 7, 200, Vessel.Gaiwan, 100, 5.0, emptyList(), 0, "", false, null, 5),
+        ),
+        vessels = listOf(
+            OwnVessel(5, "Разбитая", VesselKind.Glass, true, 90, 13, VesselPick.Shot, "four.jpg", null, true),
+            OwnVessel(6, "Селадон", VesselKind.Yixing, true, 130, 14, VesselPick.Art, "four.jpg", "five.webp"),
         ),
         drafts = listOf(Draft(8, 300, """{"version":1,"photo":"two.jpg","pack":"three.jpg","values":{}}""")),
         settings = listOf(Setting("currency", "₽"), Setting("pets", "0"), Setting("timer_sound", "Bowl"), Setting("timer_silent", "0"), Setting("toad", "17")),
@@ -91,6 +99,8 @@ class BackupTest {
         picture("one.jpg", 800, 600)
         picture("two.jpg", 40, 30)
         picture("three.jpg", 40, 30)
+        picture("four.jpg", 40, 30)
+        photos.file("five.webp").outputStream().use { Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.WEBP_LOSSY, 90, it) }
         file.delete()
     }
 
@@ -105,7 +115,7 @@ class BackupTest {
     private suspend fun read() = backup.read(Uri.fromFile(file))
 
     private suspend fun wipe() {
-        repository.restore(Snapshot(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()))
+        repository.restore(Snapshot(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()))
         photos.file("one.jpg").delete()
         photos.file("two.jpg").delete()
     }
@@ -144,7 +154,7 @@ class BackupTest {
         val bytes = export()
         assertEquals(file.length(), bytes)
         assertEquals(now, repository.prefsNow().copiedAt)
-        ZipFile(file).use { zip -> assertEquals(listOf("backup.json", "photos/one.jpg", "photos/three.jpg", "photos/two.jpg"), zip.entries().toList().map { it.name }.sorted()) }
+        ZipFile(file).use { zip -> assertEquals(listOf("backup.json", "photos/five.webp", "photos/four.jpg", "photos/one.jpg", "photos/three.jpg", "photos/two.jpg"), zip.entries().toList().map { it.name }.sorted()) }
 
         wipe()
         val incoming = read()
@@ -249,11 +259,31 @@ class BackupTest {
             original.copy(teas = listOf(tea, tea)),
             original.copy(teas = listOf(tea.copy(photo = "../../x.jpg"), gone)),
             original.copy(drafts = listOf(Draft(8, 1, """{"photo":"../chai.db"}"""))),
+            original.copy(vessels = original.vessels.map { it.copy(art = "../chai.webp") }),
+            original.copy(vessels = original.vessels.take(1)),
+            original.copy(vessels = original.vessels.map { it.copy(gone = true) }),
+            original.copy(vessels = original.vessels.map { it.copy(volume = 0) }),
+            original.copy(teas = listOf(tea, gone.copy(vessel = Vessel.MugGongfu))),
         )
         for (snapshot in bad) {
             zip(manifest(snapshot))
             rejected<BadBackup>()
         }
+    }
+
+    /** Копия из 0.2: своей посуды и страниц магазина в ней ещё нет. */
+    @Test
+    fun copyFromTheOldAppStillOpens() = runBlocking {
+        val old = original.copy(
+            teas = original.teas.map { it.copy(ownVessel = null, ownVolumes = emptyMap()) }, packs = original.packs.map { it.copy(link = "") },
+            brews = original.brews.map { it.copy(ownVessel = null) }, vessels = emptyList(),
+        )
+        val json = JSONObject(old.toJson(now)).put("format", 1).apply { remove("vessels") }
+        json.getJSONArray("teas").let { list -> for (i in 0 until list.length()) list.getJSONObject(i).apply { remove("ownVolumes") } }
+        json.getJSONArray("packs").let { list -> for (i in 0 until list.length()) list.getJSONObject(i).remove("link") }
+        zip("backup.json" to json.toString().toByteArray())
+        backup.apply(read())
+        assertEquals(sorted(old), sorted(repository.snapshot()))
     }
 
     @Test

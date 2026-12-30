@@ -10,15 +10,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.error
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import app.chaiapp.HOME
+import app.chaiapp.NEW_VESSEL
 import app.chaiapp.R
 import app.chaiapp.close
 import app.chaiapp.core.data.PictureKind
 import app.chaiapp.core.ui.LocalSnack
 import app.chaiapp.core.ui.SheetHost
+import app.chaiapp.core.ui.rememberLinkPaste
 import app.chaiapp.feature.ai.AskState
 import app.chaiapp.feature.ai.GateHost
 import app.chaiapp.feature.ai.rememberAi
@@ -31,7 +34,7 @@ import app.chaiapp.open
 import kotlinx.coroutines.cancel
 
 @Composable
-internal fun FormRoute(nav: NavHostController, model: FormViewModel = viewModel(factory = FormViewModel.Factory)) {
+internal fun FormRoute(nav: NavHostController, entry: SavedStateHandle, model: FormViewModel = viewModel(factory = FormViewModel.Factory)) {
     val snack = LocalSnack.current
     val resources = LocalResources.current
     val currency by model.currency.collectAsStateWithLifecycle()
@@ -65,6 +68,14 @@ internal fun FormRoute(nav: NavHostController, model: FormViewModel = viewModel(
         }
     }
     val form = model.form ?: return
+    // Вернулись с экрана посуды, которую добавляли отсюда
+    val added by entry.getStateFlow<Long?>(NEW_VESSEL, null).collectAsStateWithLifecycle()
+    LaunchedEffect(added) {
+        val id = added ?: return@LaunchedEffect
+        entry[NEW_VESSEL] = null
+        model.vesselAdded(id) { picked -> snack.show(resources.getString(if (picked) R.string.vessel_added_form else R.string.vessel_added)) }
+    }
+    val paste = rememberLinkPaste { if (it == null) snack.show(resources.getString(R.string.ask_paste_none)) else model.setLink(it) }
     val leave = { if (form.touched) leaving = true else nav.close() }
     BackHandler(form.touched) { leaving = true }
     LaunchedEffect(model.drawFailed) {
@@ -120,6 +131,9 @@ internal fun FormRoute(nav: NavHostController, model: FormViewModel = viewModel(
             onCutInfusion = model::cutInfusion,
             onTaste = model::setTaste,
             onVessel = model::setVessel,
+            onOwnVessel = model::setOwnVessel,
+            onNewVessel = { nav.open("vessel?kind=${it.name}&form=1") },
+            onPasteLink = paste,
             onStepVolume = model::stepVolume,
             onVolume = model::setVolume,
             onCamera = {

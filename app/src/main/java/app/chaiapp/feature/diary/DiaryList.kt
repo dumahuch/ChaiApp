@@ -35,6 +35,7 @@ import app.chaiapp.core.theme.colors
 import app.chaiapp.core.ui.Bowl
 import app.chaiapp.core.ui.BowlSize
 import app.chaiapp.core.ui.Entry
+import app.chaiapp.core.ui.LocalDishes
 import app.chaiapp.core.ui.ROW_PX
 import app.chaiapp.core.ui.RowAlignment
 import app.chaiapp.core.ui.TeaPhoto
@@ -81,10 +82,10 @@ fun dateText(date: LocalDate, today: LocalDate): String {
 @Composable
 fun timeText(at: Long): String = DateFormat.getTimeFormat(LocalContext.current).format(at)
 
-/** «гайвань 100 мл»; у европейского способа посуда любая, достаточно объёма. */
+/** «гайвань 100 мл», своя по имени; у европейского способа обычная посуда любая, достаточно объёма. */
 @Composable
 fun shortVesselText(brew: Brew): String =
-    if (brew.vessel.gongfu) vesselText(brew.vessel, brew.volume).replaceFirstChar { it.lowercase() } else stringResource(R.string.millilitres, brew.volume)
+    if (LocalDishes.current[brew.ownVessel] != null) vesselText(brew.vessel, brew.volume, brew.ownVessel) else if (brew.vessel.gongfu) vesselText(brew.vessel, brew.volume).replaceFirstChar { it.lowercase() } else stringResource(R.string.millilitres, brew.volume)
 
 /** Оценка справа: пиала с цифрой. Не оценено: пустая пиала и слово «Оценить». */
 @Composable

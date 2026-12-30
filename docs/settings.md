@@ -4,10 +4,10 @@
 - `feature/settings/BackupScreen.kt`, `BackupViewModel.kt`: экран копии, шторки восстановления и ошибки, состояния
 - `feature/settings/AppIcon.kt`, `IconSheet.kt`: восемь значков и шторка выбора; выбранный хранит сам Android (включённый псевдоним активности)
 - `core/data/Backup.kt`: сохранить копию, прочитать файл, заменить данные, вернуть прежние
-- `core/data/BackupFormat.kt`: состав `backup.json` (формат 1) и проверка чужого файла
+- `core/data/BackupFormat.kt`: состав `backup.json` (формат 2, формат 1 читается) и проверка чужого файла
 - Настройки лежат в таблице `setting`, читаются через `TeaRepository.prefs`
 
-Файл копии: zip с `backup.json` и `photos/*.jpg`. Место выбирает человек в системном окне.
+Файл копии: zip с `backup.json` и `photos/*.jpg`, рисунки посуды `photos/*.webp`. Место выбирает человек в системном окне.
 
 Правила:
 - До замены данных файл проверен целиком; нынешние сохраняются в `files/before_restore.zip`; замена одной операцией базы

@@ -52,10 +52,12 @@ import androidx.compose.ui.unit.dp
 import app.chaiapp.R
 import app.chaiapp.close
 import app.chaiapp.core.data.BrewFull
+import app.chaiapp.core.data.OwnVessel
 import app.chaiapp.core.data.SortOrder
 import app.chaiapp.core.data.TeaFull
 import app.chaiapp.core.data.TeaStatus
 import app.chaiapp.core.tea.TeaType
+import app.chaiapp.core.tea.VesselKind
 import app.chaiapp.core.tea.averageRating
 import app.chaiapp.core.tea.brewsLeft
 import app.chaiapp.core.tea.grams
@@ -82,9 +84,12 @@ import app.chaiapp.core.ui.ChaiRow
 import app.chaiapp.core.ui.ChaiSearch
 import app.chaiapp.core.ui.Entry
 import app.chaiapp.core.ui.HERO_PX
+import app.chaiapp.core.ui.KindSheet
+import app.chaiapp.core.ui.LocalDishes
 import app.chaiapp.core.ui.LocalPets
 import app.chaiapp.core.ui.MeltSide
 import app.chaiapp.core.ui.NavItem
+import app.chaiapp.core.ui.OwnPicture
 import app.chaiapp.core.ui.PickRow
 import app.chaiapp.core.ui.ROW_PX
 import app.chaiapp.core.ui.RowAlignment
@@ -95,6 +100,7 @@ import app.chaiapp.core.ui.SheetHost
 import app.chaiapp.core.ui.SheetTitle
 import app.chaiapp.core.ui.ShelfAlignment
 import app.chaiapp.core.ui.TeaPhoto
+import app.chaiapp.core.ui.TitleRow
 import app.chaiapp.core.ui.Words
 import app.chaiapp.core.ui.agoText
 import app.chaiapp.core.ui.fog
@@ -115,6 +121,9 @@ import kotlinx.coroutines.flow.first
 
 enum class Tab { Teas, Diary }
 
+/** Полка из двух сторон: чаи и своя посуда. */
+enum class ShelfSide { Teas, Vessels }
+
 /** Что можно сделать на полке. Одним набором, чтобы экран можно было снять без базы. */
 class ShelfActions(
     val onAdd: () -> Unit = {},
@@ -133,9 +142,14 @@ class ShelfActions(
     /** Null: вся история; иначе сразу с выбранным днём. */
     val onHistory: (LocalDate?) -> Unit = {},
     val onSettings: () -> Unit = {},
+    val onVessel: (Long) -> Unit = {},
+    val onNewVessel: (VesselKind) -> Unit = {},
 )
 
-private enum class HomeSheet { Sort, Quick }
+private enum class HomeSheet { Sort, Quick, Kind }
+
+/** Что сейчас показано над панелью. */
+private enum class Place { Teas, Vessels, Diary }
 
 @Composable
 fun HomeScreen(
@@ -152,6 +166,8 @@ fun HomeScreen(
     clock: (@Composable () -> String)? = null,
     /** Сколько чаепитий видела жаба. */
     toad: Int = 0,
+    side: ShelfSide = ShelfSide.Teas,
+    onSide: (ShelfSide) -> Unit = {},
 ) {
     var sheet by rememberSaveable { mutableStateOf<HomeSheet?>(null) }
 
@@ -162,19 +178,21 @@ fun HomeScreen(
 
     // Полка и дневник помнят, до какого места их пролистали
     val places = rememberSaveableStateHolder()
-    val page: @Composable (Tab, Dp) -> Unit = { which, bottom ->
+    val page: @Composable (Place, Dp) -> Unit = { which, bottom ->
         places.SaveableStateProvider(which.name) {
             when (which) {
-                Tab.Teas -> Shelf(ui, typed, photo, now, bottom, actions, onSort = { sheet = HomeSheet.Sort })
+                Place.Teas -> Shelf(ui, typed, photo, now, bottom, actions, onSide, onSort = { sheet = HomeSheet.Sort })
+                Place.Vessels -> Vessels(bottom, actions, onSide, onAdd = { sheet = HomeSheet.Kind })
                 // Кот встречает только тех, кто ещё ни разу не заваривал: дальше на этом месте жаба
-                Tab.Diary -> if (brews == null || brews.isEmpty() && toad == 0) DiaryEmpty(ui, brews == null, bottom, actions) else Diary(brews, toad, photo, now, bottom, actions)
+                Place.Diary -> if (brews == null || brews.isEmpty() && toad == 0) DiaryEmpty(ui, brews == null, bottom, actions) else Diary(brews, toad, photo, now, bottom, actions)
             }
         }
     }
+    val place = if (tab == Tab.Diary) Place.Diary else if (side == ShelfSide.Vessels) Place.Vessels else Place.Teas
     val body: @Composable (Modifier, Dp) -> Unit = { modifier, bottom ->
-        AnimatedContent(tab, modifier, transitionSpec = { ChaiFade.tabs() }, label = "tab") { page(it, bottom) }
+        AnimatedContent(place, modifier, transitionSpec = { ChaiFade.tabs() }, label = "tab") { page(it, bottom) }
     }
-    BackHandler(tab == Tab.Diary) { onTab(Tab.Teas) }
+    BackHandler(place != Place.Teas) { if (tab == Tab.Diary) onTab(Tab.Teas) else onSide(ShelfSide.Teas) }
     if (isWideWindow()) {
         Row(Modifier.fillMaxSize().fog()) {
             ChaiNavRail(teas, diary, go, onGo, clock = clock)
@@ -198,6 +216,12 @@ fun HomeScreen(
                     close()
                 }
             }
+            HomeSheet.Kind -> {
+                KindSheet(stringResource(R.string.vessel_kind_new), null) {
+                    close()
+                    actions.onNewVessel(it)
+                }
+            }
             HomeSheet.Quick -> {
                 QuickSheet(
                     ui.recent, now,
@@ -208,6 +232,7 @@ fun HomeScreen(
                     onAll = {
                         close()
                         onTab(Tab.Teas)
+                        onSide(ShelfSide.Teas)
                         actions.onFilter(ShelfFilter.All)
                     },
                     onAdd = {
@@ -228,32 +253,23 @@ private fun sidePadding(): PaddingValues {
 }
 
 @Composable
-private fun Shelf(ui: ShelfUi, typed: String, photo: (String) -> File, now: Long, bottom: Dp, actions: ShelfActions, onSort: () -> Unit) {
+private fun Shelf(ui: ShelfUi, typed: String, photo: (String) -> File, now: Long, bottom: Dp, actions: ShelfActions, onSide: (ShelfSide) -> Unit, onSort: () -> Unit) {
     if (ui.loading) return
-    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     if (ui.isEmpty) {
         EmptyPage(
             bottom,
-            title = { ScreenTitle(stringResource(R.string.title_teas)) },
+            title = { ShelfTitle(ShelfSide.Teas, onSide) },
             text = R.string.shelf_empty to if (LocalPets.current) R.string.shelf_empty_text else R.string.shelf_empty_text_plain,
-            onAdd = actions.onAdd,
+            onAdd = R.string.add_tea to actions.onAdd,
         )
         return
     }
-    val scale = LocalDensity.current.fontScale
-    val cell = (if (isWideWindow()) ChaiSize.shelfCellWide else ChaiSize.shelfCell) * maxOf(1f, scale)
     val archive = ui.filter == ShelfFilter.Archive && !ui.searching
     // «Недавние»: первый чай крупно, его чаще всего и заваривают
     val big = ui.teas.firstOrNull()?.tea?.id.takeIf { ui.sort == SortOrder.Recent && !ui.searching && !archive }
-    Box(Modifier.fillMaxSize().padding(sidePadding()), contentAlignment = Alignment.TopCenter) { LazyVerticalGrid(
-        columns = GridCells.Adaptive(cell),
-        modifier = Modifier.widthIn(max = ChaiSize.content + ChaiSpace.s8).fillMaxHeight(),
-        contentPadding = PaddingValues(start = ChaiSpace.s4, end = ChaiSpace.s4, top = top, bottom = bottom),
-        horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s3),
-        verticalArrangement = Arrangement.spacedBy(ChaiSpace.s3),
-    ) {
+    ShelfGrid(bottom) {
         wide("title") {
-            ScreenTitle(stringResource(if (archive) R.string.archive else R.string.title_teas)) {
+            ShelfTitle(ShelfSide.Teas, onSide) {
                 ChaiIconButton(R.drawable.ic_sort, stringResource(R.string.sort_label, stringResource(ui.sort.label)), onSort)
                 ChaiIconButton(R.drawable.ic_jar_add, stringResource(R.string.add_tea), actions.onAdd, Modifier.tourAnchor("add"))
             }
@@ -274,12 +290,80 @@ private fun Shelf(ui: ShelfUi, typed: String, photo: (String) -> File, now: Long
                 TeaCard(it, photo, now, ui.searching, it.tea.id == big, Modifier.animateItem().tourAnchor("tea-${it.tea.id}")) { actions.onTea(it.tea.id) }
             }
         }
-    } }
+    }
+}
+
+/** Заголовок полки он же переключатель «Чаи / Посуда». */
+@Composable
+private fun ShelfTitle(side: ShelfSide, onSide: (ShelfSide) -> Unit, actions: @Composable () -> Unit = {}) = TitleRow(actions = actions) {
+    val sides = listOf(ShelfSide.Teas to stringResource(R.string.side_teas), ShelfSide.Vessels to stringResource(R.string.side_vessels))
+    Words(sides, side, stringResource(R.string.shelf_sides), onSide, title = true)
+}
+
+/** Своя посуда на полке. */
+@Composable
+private fun Vessels(bottom: Dp, actions: ShelfActions, onSide: (ShelfSide) -> Unit, onAdd: () -> Unit) {
+    val dishes = LocalDishes.current
+    if (dishes.loading) return
+    if (dishes.here.isEmpty()) {
+        EmptyPage(bottom, { ShelfTitle(ShelfSide.Vessels, onSide) }, R.string.vessels_empty to R.string.vessels_empty_text, R.string.vessel_add to onAdd)
+        return
+    }
+    ShelfGrid(bottom) {
+        wide("title") {
+            ShelfTitle(ShelfSide.Vessels, onSide) { ChaiIconButton(R.drawable.ic_plus, stringResource(R.string.vessel_add), onAdd) }
+        }
+        items(dishes.here, key = { it.id }) { own ->
+            VesselCard(own, own.id in dishes.drawing, Modifier.animateItem().tourAnchor("vessel-${own.id}")) { actions.onVessel(own.id) }
+        }
+    }
+}
+
+/** Плитка посуды светлая: цвет на полку приносит только чай. */
+@Composable
+private fun VesselCard(own: OwnVessel, drawing: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .cardShadow()
+            .clip(ChaiShape.card)
+            .background(ChaiColors.surface)
+            .clickable(role = Role.Button, onClick = onClick),
+    ) {
+        Box(Modifier.fillMaxWidth().padding(top = ChaiSpace.s4, bottom = ChaiSpace.s2).height(ChaiSize.vesselLarge), contentAlignment = Alignment.Center) {
+            if (drawing) {
+                Text(stringResource(R.string.vessel_drawing), style = ChaiType.caption, color = ChaiColors.inkSoft)
+            } else {
+                OwnPicture(own, ChaiSize.vesselLarge)
+            }
+        }
+        Column(Modifier.padding(start = ChaiSpace.s3, end = ChaiSpace.s3, bottom = ChaiSpace.s3)) {
+            Text(own.name, style = ChaiType.card, color = ChaiColors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.millilitres, own.volume), style = ChaiType.caption, color = ChaiColors.inkSoft)
+        }
+    }
+}
+
+/** Сетка полки: и для чаёв, и для посуды. */
+@Composable
+private fun ShelfGrid(bottom: Dp, content: LazyGridScope.() -> Unit) {
+    val scale = LocalDensity.current.fontScale
+    val cell = (if (isWideWindow()) ChaiSize.shelfCellWide else ChaiSize.shelfCell) * maxOf(1f, scale)
+    Box(Modifier.fillMaxSize().padding(sidePadding()), contentAlignment = Alignment.TopCenter) {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(cell),
+            modifier = Modifier.widthIn(max = ChaiSize.content + ChaiSpace.s8).fillMaxHeight(),
+            contentPadding = PaddingValues(start = ChaiSpace.s4, end = ChaiSpace.s4, top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(), bottom = bottom),
+            horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s3),
+            verticalArrangement = Arrangement.spacedBy(ChaiSpace.s3),
+            content = content,
+        )
+    }
 }
 
 /** Заголовок и посередине кот: полка или дневник без записей. */
 @Composable
-private fun EmptyPage(bottom: Dp, title: @Composable () -> Unit, text: Pair<Int, Int>, onAdd: (() -> Unit)?) {
+private fun EmptyPage(bottom: Dp, title: @Composable () -> Unit, text: Pair<Int, Int>, onAdd: Pair<Int, () -> Unit>?) {
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Column(
         Modifier.fillMaxSize().padding(sidePadding()).padding(start = ChaiSpace.s4, end = ChaiSpace.s4, top = top),
@@ -289,7 +373,7 @@ private fun EmptyPage(bottom: Dp, title: @Composable () -> Unit, text: Pair<Int,
         Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = bottom), contentAlignment = Alignment.Center) {
             Box(Modifier.verticalScroll(rememberScrollState())) {
                 Scene(stringResource(text.first), stringResource(text.second), picture = { ShelfCat() }) {
-                    if (onAdd != null) ChaiButton(stringResource(R.string.add_tea), onAdd, Modifier.padding(top = ChaiSpace.s4), ChaiButtonKind.Second, icon = R.drawable.ic_plus)
+                    if (onAdd != null) ChaiButton(stringResource(onAdd.first), onAdd.second, Modifier.padding(top = ChaiSpace.s4), ChaiButtonKind.Second, icon = R.drawable.ic_plus)
                 }
             }
         }
@@ -437,7 +521,7 @@ private fun DiaryEmpty(ui: ShelfUi, loading: Boolean, bottom: Dp, actions: Shelf
     }
     EmptyPage(
         bottom, { DiaryTitle(actions) }, R.string.diary_empty to R.string.diary_empty_text,
-        onAdd = actions.onAdd.takeIf { !ui.loading && ui.total == 0 },
+        onAdd = (R.string.add_tea to actions.onAdd).takeIf { !ui.loading && ui.total == 0 },
     )
 }
 

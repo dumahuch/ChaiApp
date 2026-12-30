@@ -1,6 +1,7 @@
 package app.chaiapp.core.ai
 
 import app.chaiapp.core.tea.TeaType
+import app.chaiapp.core.tea.VesselKind
 
 /** Общий вход к сервису ИИ. Экраны и [app.chaiapp.feature.ai.AiDesk] не знают, какой сервис за ним стоит. */
 interface AiService {
@@ -21,6 +22,12 @@ interface AiService {
 
     /** Готовая картинка, как её прислал сервис. */
     suspend fun picture(key: String, request: PictureRequest): AiResult<ByteArray>
+
+    /** Сколько считать за рисунок посуды, пока нет точного счёта, и какую цену показать до запроса. */
+    val vesselPrice: Long
+
+    /** Рисунок посуды с прозрачным фоном. */
+    suspend fun vessel(key: String, request: VesselRequest): AiResult<ByteArray>
 }
 
 sealed interface AiResult<out T> {
@@ -85,3 +92,6 @@ class PictureRequest(
     val pack: ByteArray?,
     val tea: ByteArray?,
 )
+
+/** Своя посуда: [photo] её снимок в формате JPEG, [sample] готовый рисунок такого вида в формате WebP, образец манеры. */
+class VesselRequest(val kind: VesselKind, val photo: ByteArray, val sample: ByteArray)

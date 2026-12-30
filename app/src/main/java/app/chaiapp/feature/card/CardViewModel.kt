@@ -8,6 +8,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.chaiapp.chai
 import app.chaiapp.core.data.Brew
+import app.chaiapp.core.data.OwnVessel
 import app.chaiapp.core.data.Pack
 import app.chaiapp.core.data.TeaFull
 import app.chaiapp.core.data.TeaRepository
@@ -41,6 +42,7 @@ class CardViewModel(private val repository: TeaRepository, private val backgroun
     fun photo(name: String) = repository.photos.file(name)
 
     fun setVessel(vessel: Vessel) = run { repository.setVessel(id, vessel) }
+    fun setOwnVessel(own: OwnVessel) = run { repository.setOwnVessel(id, own.id) }
     fun setVolume(volume: Int) = run { repository.setVolume(id, volume) }
     fun stepVolume(direction: Int) = run { repository.stepVolume(id, direction) }
     fun setGrams(value: Double) = run { repository.setGrams(id, value) }

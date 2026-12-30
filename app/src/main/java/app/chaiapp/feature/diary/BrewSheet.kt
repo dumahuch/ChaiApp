@@ -68,8 +68,8 @@ fun BrewSheet(full: BrewFull, now: Long, fromTea: Boolean, actions: BrewActions)
     SheetTitle(if (fromTea) day else tea.name)
     Text(note, style = ChaiType.caption, color = ChaiColors.inkSoft, modifier = Modifier.padding(bottom = ChaiSpace.s2))
     ChaiRow(
-        stringResource(R.string.vessel), Modifier.tourAnchor("record", 0.dp), value = vesselText(brew.vessel, brew.volume), first = true,
-        picture = { VesselPicture(brew.vessel) },
+        stringResource(R.string.vessel), Modifier.tourAnchor("record", 0.dp), value = vesselText(brew.vessel, brew.volume, brew.ownVessel), first = true,
+        picture = { VesselPicture(brew.vessel, brew.ownVessel) },
     )
     if (brew.grams > 0) ChaiRow(stringResource(R.string.tea), value = gramsText(brew.grams))
     val count = brew.seconds.count { it > 0 }

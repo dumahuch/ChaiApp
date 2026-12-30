@@ -1,11 +1,13 @@
 package app.chaiapp.core.theme
 
+import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
@@ -141,6 +143,10 @@ object ChaiSize {
     val rateCell = 64.dp
     val vesselSmall = 32.dp
     val vessel = 40.dp
+
+    /** Посуда на полке и вверху своей страницы. */
+    val vesselLarge = 96.dp
+    val vesselHero = 168.dp
     val stainDay = 44.dp
     val stock = 56.dp
     val spare = 36.dp
@@ -244,6 +250,9 @@ object ChaiTour {
 
 object ChaiShape {
     val field = RoundedCornerShape(14.dp)
+
+    /** Мелкое фото посуды в строке. */
+    val small = RoundedCornerShape(8.dp)
     val card = RoundedCornerShape(20.dp)
     val sheet = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     val pill = CircleShape
@@ -345,6 +354,8 @@ fun ChaiTheme(content: @Composable () -> Unit) {
             bodySmall = ChaiType.caption,
             labelLarge = ChaiType.strong,
         ),
-        content = content,
-    )
+    ) {
+        // У края прокрутки ничего не тянется, как желе: список просто останавливается
+        CompositionLocalProvider(LocalOverscrollFactory provides null, content = content)
+    }
 }

@@ -7,7 +7,9 @@ import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import app.chaiapp.core.data.Brew
 import app.chaiapp.core.data.ChaiDatabase
+import app.chaiapp.core.data.OwnVessel
 import app.chaiapp.core.tea.Vessel
+import app.chaiapp.core.tea.volume
 import app.chaiapp.feature.diary.bestBrew
 import app.chaiapp.feature.diary.firstDayOfWeek
 import app.chaiapp.feature.diary.lastWeek
@@ -79,6 +81,7 @@ class DiaryTest {
     fun oldDiarySurvivesTheUpdate() {
         update(from = 1)
         update(from = 2)
+        update(from = 3)
     }
 
     private fun update(from: Int) = runBlocking {
@@ -106,6 +109,7 @@ class DiaryTest {
                     "western, taste, region, processing, bestVessel, note, vessel, gaiwanVolume, yixingVolume, westernVolume) VALUES " +
                     "(1, 'Лао Ча Тоу', 'Shu', 'Shelf', 5, 0, 0, 95, 100, 1, 5, 30, '10,15', '', '120', '', '', '', '', '', 'Gaiwan', 100, 120, 400)",
             )
+            old.execSQL("INSERT INTO pack (id, teaId, grams, left, currency, harvest, shop) VALUES (2, 1, 100, 60, '€', '', 'Лавка')")
             old.version = from
         }
         val db = Room.databaseBuilder(context, ChaiDatabase::class.java, "old$from.db").setDriver(AndroidSQLiteDriver()).build()
@@ -118,6 +122,11 @@ class DiaryTest {
             assertEquals(listOf(10, 15), tea.gongfu)
             assertNull("откуда числа, тогда не записывали", tea.numbersFrom)
             assertEquals(emptyList<String>(), tea.sources)
+            assertNull(brew.ownVessel)
+            assertNull(tea.ownVessel)
+            assertEquals(100, tea.volume)
+            assertEquals("", db.dao().tea(1)!!.packs.single().link)
+            assertEquals(emptyList<OwnVessel>(), db.dao().allVessels())
             assertNull("сколько ушло из остатка, тогда не считали", brew.taken)
         } finally {
             db.close()

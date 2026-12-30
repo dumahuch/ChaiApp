@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +28,8 @@ import app.chaiapp.core.tea.volume
 import app.chaiapp.core.theme.ChaiColors
 import app.chaiapp.core.theme.ChaiShape
 import app.chaiapp.core.theme.ChaiSize
+import app.chaiapp.core.ui.Dishes
+import app.chaiapp.core.ui.LocalDishes
 import app.chaiapp.core.ui.LocalPets
 import app.chaiapp.core.ui.SheetBody
 import app.chaiapp.core.ui.SheetHandle
@@ -62,6 +65,7 @@ import app.chaiapp.feature.form.FormState
 import app.chaiapp.feature.home.HomeScreen
 import app.chaiapp.feature.home.ShelfActions
 import app.chaiapp.feature.home.ShelfFilter
+import app.chaiapp.feature.home.ShelfSide
 import app.chaiapp.feature.home.Tab
 import app.chaiapp.feature.home.buildShelf
 import app.chaiapp.feature.rate.RateActions
@@ -78,18 +82,25 @@ import kotlinx.coroutines.flow.map
 /** Настоящий экран приложения с примером вместо своих данных. Действия пустые: нажать тут нечего. */
 @Composable
 fun TourSceneScreen(scene: TourScene, demo: TourDemo) {
+    // Своя посуда человека в пример не попадает
+    val dishes = remember(demo, scene) { Dishes(if (scene == TourScene.Vessels) demo.vessels else emptyList()) }
+    CompositionLocalProvider(LocalDishes provides dishes) { SceneScreen(scene, demo) }
+}
+
+@Composable
+private fun SceneScreen(scene: TourScene, demo: TourDemo) {
     val resources = LocalResources.current
     val photo: (String) -> File = { File(it) }
     val now = demo.now
     when (scene) {
-        TourScene.Shelf, TourScene.Diary -> {
+        TourScene.Shelf, TourScene.Vessels, TourScene.Diary -> {
             val ui = remember(demo) {
                 buildShelf(demo.teas, emptyList(), SortOrder.Recent, ShelfFilter.All, "", resources.appLocale()) { resources.getString(it.label) }
             }
             HomeScreen(
                 ui, "", photo, now, ShelfActions(),
-                tab = if (scene == TourScene.Shelf) Tab.Teas else Tab.Diary, onTab = {},
-                brews = demo.brews, toad = DEMO_TOAD,
+                tab = if (scene == TourScene.Diary) Tab.Diary else Tab.Teas, onTab = {},
+                brews = demo.brews, toad = DEMO_TOAD, side = if (scene == TourScene.Vessels) ShelfSide.Vessels else ShelfSide.Teas,
             )
         }
         TourScene.Form -> {

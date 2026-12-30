@@ -4,12 +4,14 @@ import android.content.res.Resources
 import app.chaiapp.R
 import app.chaiapp.core.data.Brew
 import app.chaiapp.core.data.BrewFull
+import app.chaiapp.core.data.OwnVessel
 import app.chaiapp.core.data.Pack
 import app.chaiapp.core.data.Tea
 import app.chaiapp.core.data.TeaFull
 import app.chaiapp.core.data.Tweak
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.tea.Vessel
+import app.chaiapp.core.tea.VesselKind
 
 /** Пример, на котором идёт объяснение. В базу не попадает, свои чаи не трогаются. */
 class TourDemo(resources: Resources, val now: Long) {
@@ -21,6 +23,12 @@ class TourDemo(resources: Resources, val now: Long) {
 
     /** Тот же чай с поправкой граммов: видно строку «Вернуть». */
     val tuned: TeaFull
+
+    /** Своя посуда для полки. */
+    val vessels: List<OwnVessel> = listOf(
+        OwnVessel(1, resources.getString(R.string.demo_vessel1), VesselKind.Gaiwan, true, 110),
+        OwnVessel(2, resources.getString(R.string.demo_vessel2), VesselKind.Yixing, true, 130),
+    )
 
     init {
         fun lines(id: Int) = resources.getString(id).split('\n')

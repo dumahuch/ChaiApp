@@ -182,7 +182,7 @@ class Brewing(
             val tea = repository.recordBrew(
                 Brew(
                     teaId = session.teaId, at = at, vessel = session.vessel, volume = session.volume, grams = session.grams ?: 0.0,
-                    seconds = session.result(clock, partial), rating = rating, note = note.trim(), auto = auto,
+                    seconds = session.result(clock, partial), rating = rating, note = note.trim(), auto = auto, ownVessel = session.ownVessel,
                 ),
             )
             drop()

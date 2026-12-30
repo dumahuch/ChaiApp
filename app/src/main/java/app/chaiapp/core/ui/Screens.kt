@@ -292,15 +292,19 @@ fun FormPage(
 
 /** Заголовок раздела, справа значки. [subtitle]: о чём этот экран. */
 @Composable
-fun ScreenTitle(text: String, modifier: Modifier = Modifier, subtitle: String? = null, actions: @Composable () -> Unit = {}) {
+fun ScreenTitle(text: String, modifier: Modifier = Modifier, subtitle: String? = null, actions: @Composable () -> Unit = {}) = TitleRow(modifier, actions) {
+    Text(text, style = ChaiType.display.copy(hyphens = Hyphens.Auto), color = ChaiColors.ink, modifier = Modifier.semantics { heading() })
+    if (subtitle != null) Text(subtitle, style = ChaiType.caption, color = ChaiColors.inkSoft)
+}
+
+/** Верх раздела: [title] слева, значки справа. */
+@Composable
+fun TitleRow(modifier: Modifier = Modifier, actions: @Composable () -> Unit, title: @Composable ColumnScope.() -> Unit) {
     Row(
         modifier.widthIn(max = ChaiSize.content).fillMaxWidth().heightIn(min = ChaiSize.head).padding(vertical = ChaiSpace.s2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(text, style = ChaiType.display.copy(hyphens = Hyphens.Auto), color = ChaiColors.ink, modifier = Modifier.semantics { heading() })
-            if (subtitle != null) Text(subtitle, style = ChaiType.caption, color = ChaiColors.inkSoft)
-        }
+        Column(Modifier.weight(1f), content = title)
         // Значки стоят у самого края: их поля нажатия заходят на поле экрана
         Row(Modifier.offset(x = ChaiSpace.s3)) { actions() }
     }

@@ -1,5 +1,6 @@
 package app.chaiapp.core.tea
 
+import app.chaiapp.core.data.OwnVessel
 import app.chaiapp.core.data.Pack
 import app.chaiapp.core.data.Tea
 import app.chaiapp.core.data.TeaFull
@@ -13,9 +14,11 @@ const val LOW_BREWS = 5
 val VOLUME_RANGE = 30..1500
 val GRAMS_RANGE = 0.5..50.0
 
-/** Посуда, для способа которой есть время проливов. */
-fun vesselsFor(tea: Tea): List<Vessel> =
-    Vessel.entries.filter { if (it.gongfu) tea.gongfu.isNotEmpty() else tea.western.isNotEmpty() }
+/** Есть ли у чая время проливов для этого способа. */
+fun Tea.hasTime(gongfu: Boolean): Boolean = if (gongfu) this.gongfu.isNotEmpty() else western.isNotEmpty()
+
+/** Обычная посуда, для способа которой есть время проливов. */
+fun vesselsFor(tea: Tea): List<Vessel> = Vessel.standard.filter { tea.hasTime(it.gongfu) }
 
 /** С какой посуды начать: по словам из «Лучшая посуда», иначе первая из подходящих [fit]. */
 fun bestVessel(words: String, fit: List<Vessel>): Vessel {
@@ -32,20 +35,49 @@ fun bestVessel(words: String, fit: List<Vessel>): Vessel {
 val Tea.isGongfu: Boolean get() = (vessel.gongfu && gongfu.isNotEmpty()) || western.isEmpty()
 val Tea.infusions: List<Int> get() = if (isGongfu) gongfu else western
 val Tea.volume: Int
-    get() = when (vessel) {
+    get() = if (ownVessel != null) ownVolumes[ownVessel] ?: vessel.defaultVolume else when (vessel) {
         Vessel.Gaiwan -> gaiwanVolume
         Vessel.Yixing -> yixingVolume
         Vessel.Western -> westernVolume
+        // Бывает только у своей посуды
+        else -> vessel.defaultVolume
     }
 
 fun Tea.withVolume(value: Int): Tea {
     val ml = value.coerceIn(VOLUME_RANGE)
-    return when (vessel) {
+    return if (ownVessel != null) copy(ownVolumes = ownVolumes + (ownVessel to ml)) else when (vessel) {
         Vessel.Gaiwan -> copy(gaiwanVolume = ml)
         Vessel.Yixing -> copy(yixingVolume = ml)
         Vessel.Western -> copy(westernVolume = ml)
+        else -> this
     }
 }
+
+/** Заваривать в своей посуде. Объём её, если в ней этот чай ещё не заваривали с другим. */
+fun Tea.inOwn(own: OwnVessel): Tea = copy(vessel = own.memory, ownVessel = own.id, ownVolumes = mapOf(own.id to own.volume) + ownVolumes)
+
+/** Заваривать в обычной посуде. */
+fun Tea.inStandard(vessel: Vessel): Tea = copy(vessel = vessel, ownVessel = null)
+
+/** Своей посуды больше нет или для неё нет времени: обычная того же вида, иначе первая подходящая. */
+fun Tea.withoutOwn(): Tea {
+    val near = if (vessel in Vessel.standard) vessel else Vessel.Gaiwan
+    return inStandard(if (hasTime(near.gongfu)) near else vesselsFor(this).firstOrNull() ?: near)
+}
+
+/** Свою посуду поправили: сменился способ, вид или объём. */
+fun Tea.afterEdit(old: OwnVessel, new: OwnVessel): Tea {
+    val volumes = when {
+        old.volume == new.volume || new.id !in ownVolumes -> ownVolumes
+        ownVessel == new.id -> ownVolumes + (new.id to new.volume)
+        else -> ownVolumes - new.id
+    }
+    val tea = copy(ownVolumes = volumes)
+    return if (ownVessel != new.id) tea else if (hasTime(new.gongfu)) tea.inOwn(new) else tea.withoutOwn()
+}
+
+/** Страница магазина: у самой новой пачки, где она записана, иначе та, по которой заполняли карточку. */
+val TeaFull.shopLink: String? get() = packs.lastOrNull { it.link.isNotEmpty() }?.link ?: tea.sources.firstOrNull()
 
 /** Граммы по рецепту. Null: вес в рецепте не указан. */
 val Tea.recipeGrams: Double?

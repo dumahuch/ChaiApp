@@ -150,6 +150,8 @@ class Backup(
 
     /** Крупный снимок уходит в копию уменьшенным, без сведений о месте съёмки. False: уменьшать незачем. */
     private fun shrunk(photo: File, out: OutputStream): Boolean {
+        // Рисунок посуды без фона: JPEG залил бы его чёрным, да и крупным он не бывает
+        if (isCutout(photo.name)) return false
         val bounds = boundsOf(photo)
         if (max(bounds.outWidth, bounds.outHeight) <= COPY_SIDE) return false
         val bitmap = runCatching {

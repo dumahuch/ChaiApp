@@ -396,6 +396,142 @@ class FlowTest {
         rule.onNode(hasText("75") and hasSetTextAction()).performScrollTo().assertIsDisplayed()
     }
 
+    /** Своя посуда: добавить с полки, поставить чаю на карточке, заварить, удалить. Дневник её помнит. */
+    @Test
+    fun ownVesselFromShelfToDiary() {
+        startForm("Лао Ча Тоу")
+        openPurchase()
+        field("Упаковка, г").performScrollTo().performTextInput("20")
+        field("Страница в магазине").reach(rule).performTextInput("lavka.example/tea")
+        tap("Добавить в коллекцию")
+        waitFor("Чай добавлен в коллекцию")
+        waitFor("Купить снова")
+        waitFor("lavka.example")
+        Espresso.pressBack()
+
+        tap("Посуда")
+        waitFor("Своей посуды пока нет")
+        tap("Добавить посуду")
+        waitFor("Что добавляем?")
+        tap("Гайвань")
+        waitFor("Новая посуда")
+        field("Название").performTextInput("Селадон")
+        rule.onNodeWithContentDescription("Объём: больше").reach(rule).performClick()
+        tap("Добавить")
+        waitFor("Посуда добавлена")
+        waitFor("110 мл")
+        tap("Чаи")
+        tap("Лао Ча Тоу")
+
+        rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Объём: 100 мл. Вписать число").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Посуда").performClick()
+        tap("Селадон")
+        rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Объём: 110 мл. Вписать число").fetchSemanticsNodes().isNotEmpty() }
+        waitFor("6,5 г")
+
+        // Ещё одна прямо с карточки: сразу и стоит у чая
+        rule.onNodeWithText("Посуда").performClick()
+        waitFor("Добавить свою посуду")
+        rule.onNodeWithText("Добавить свою посуду").performScrollTo().performClick()
+        waitFor("Что добавляем?")
+        tap("Кружка")
+        waitFor("Новая посуда")
+        Espresso.pressBack()
+        waitFor("Лао Ча Тоу")
+        rule.onNodeWithText("Посуда").performClick()
+        waitFor("Добавить свою посуду")
+        rule.onNodeWithText("Добавить свою посуду").performScrollTo().performClick()
+        waitFor("Что добавляем?")
+        tap("Кружка")
+        tap("Добавить")
+        waitFor("Теперь завариваем тут: «Кружка»")
+        rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription("Объём: 300 мл. Вписать число").fetchSemanticsNodes().isNotEmpty() }
+        Espresso.pressBack()
+
+        // Удаление спрашивает и говорит, что будет с чаем
+        waitFor("Полка")
+        tap("Посуда")
+        tap("Кружка")
+        waitFor("Удалить посуду")
+        rule.onNodeWithText("Удалить посуду").reach(rule).performClick()
+        waitFor("Записи в дневнике останутся. 1 чай перейдёт на обычную посуду.")
+        tap("Удалить")
+        waitFor("Посуда удалена")
+        waitGone("Кружка")
+        waitFor("Селадон")
+        Espresso.pressBack()
+        waitFor("Лао Ча Тоу")
+    }
+
+    /** Посуду добавляют из формы нового чая: набранное не теряется, посуда выбрана. */
+    @Test
+    fun ownVesselFromTheForm() {
+        startForm("Дянь Хун")
+        rule.onNodeWithText("В чём завариваешь").reach(rule).performClick()
+        waitFor("Добавить свою посуду")
+        rule.onNodeWithText("Добавить свою посуду").performScrollTo().performClick()
+        waitFor("Что добавляем?")
+        tap("Исинский чайник")
+        waitFor("Новая посуда")
+        field("Название").performTextInput("Рыжий")
+        tap("Добавить")
+        waitFor("Посуда добавлена и выбрана")
+        waitFor("Рыжий")
+        tap("Добавить в коллекцию")
+        waitFor("Чай добавлен в коллекцию")
+        waitFor("Рыжий")
+        waitFor("120 мл")
+    }
+
+    /** У чая нет времени по-европейски: касание кружки ведёт вписать его, и после сохранения она стоит у чая. */
+    @Test
+    fun vesselWithoutTimeLeadsToTheForm() {
+        tap("Посуда")
+        tap("Добавить посуду")
+        tap("Кружка")
+        waitFor("Новая посуда")
+        field("Название").performTextInput("Зимняя")
+        tap("Добавить")
+        waitFor("Зимняя")
+        tap("Чаи")
+        startForm("Дянь Хун")
+        rule.onNodeWithText("По-европейски").reach(rule).performClick()
+        repeat(2) { n ->
+            waitFor("Убрать ${2 - n}-й")
+            rule.onNodeWithText("Убрать ${2 - n}-й").reach(rule).performClick()
+        }
+        tap("Добавить в коллекцию")
+        waitFor("Чай добавлен в коллекцию")
+        waitFor("Дянь Хун")
+        tap("Посуда")
+        waitFor("У чая нет времени по-европейски, впиши его")
+        rule.onNodeWithText("Зимняя").performScrollTo().performClick()
+        waitFor("Вписать время")
+        rule.onNodeWithText("Вписать время").performClick()
+        tap("Сохранить")
+        waitFor("Зимняя")
+        waitFor("300 мл")
+    }
+
+    /** Начатую посуду не выбросить случайно. */
+    @Test
+    fun unsavedVesselAsksFirst() {
+        tap("Посуда")
+        tap("Добавить посуду")
+        tap("Кружка")
+        waitFor("Новая посуда")
+        field("Название").performTextInput("Зимняя")
+        // Имя дошло до формы: подсказки в поле больше нет, «Кружка» осталась только в строке «Вид»
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Кружка").fetchSemanticsNodes().size == 1 }
+        rule.activityRule.scenario.recreate()
+        waitFor("Зимняя")
+        Espresso.pressBack()
+        waitFor("Сохранить посуду?")
+        tap("Сохранить")
+        waitFor("Зимняя")
+        waitFor("300 мл")
+    }
+
     /** Два быстрых касания открывают один экран, а не два: «Назад» сразу возвращает. */
     @Test
     fun doubleTapOpensOneScreen() {
@@ -403,13 +539,13 @@ class FlowTest {
         tap("Добавить в коллекцию")
         waitFor("Чай добавлен в коллекцию")
         Espresso.pressBack()
-        waitFor("Мои чаи")
+        waitFor("Посуда")
         rule.mainClock.autoAdvance = false
         repeat(2) { rule.onAllNodesWithText("Дважды")[0].performClick() }
         rule.mainClock.autoAdvance = true
         waitFor("Изменить карточку")
         Espresso.pressBack()
-        waitFor("Мои чаи")
+        waitFor("Посуда")
         waitGone("Изменить карточку")
     }
 
@@ -455,7 +591,7 @@ class FlowTest {
 
         // Без питомцев нет ни кота на экране, ни кота в словах
         cat(shown = false)
-        tap("Чаи")
+        tap("Полка")
         waitFor("Добавь первый, хватит названия и типа")
     }
 }

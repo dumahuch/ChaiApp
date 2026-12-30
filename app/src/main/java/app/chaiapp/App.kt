@@ -32,6 +32,8 @@ import androidx.navigation.navArgument
 import app.chaiapp.core.data.Brew
 import app.chaiapp.core.tea.seconds
 import app.chaiapp.core.theme.ChaiSize
+import app.chaiapp.core.ui.Dishes
+import app.chaiapp.core.ui.LocalDishes
 import app.chaiapp.core.ui.LocalPets
 import app.chaiapp.core.ui.LocalSnack
 import app.chaiapp.core.ui.SnackController
@@ -41,6 +43,7 @@ import app.chaiapp.core.ui.isLowWindow
 import app.chaiapp.core.ui.secondsText
 import app.chaiapp.feature.ai.AiGate
 import app.chaiapp.feature.ai.AiRoute
+import app.chaiapp.feature.ai.AiTarget
 import app.chaiapp.feature.ai.ConnectRoute
 import app.chaiapp.feature.ai.GateHost
 import app.chaiapp.feature.ask.AskRoute
@@ -63,6 +66,7 @@ import app.chaiapp.feature.settings.SettingsRoute
 import app.chaiapp.feature.stand.StandRoute
 import app.chaiapp.feature.tour.HelloRoute
 import app.chaiapp.feature.tour.TourRoute
+import app.chaiapp.feature.vessel.VesselRoute
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
@@ -85,7 +89,8 @@ fun ChaiApp(openTimer: Boolean, onTimerOpened: () -> Unit, shared: String? = nul
     val app = LocalContext.current.applicationContext as ChaiApplication
     // Пока настройки не прочитаны, питомцев нет: выключенные не должны мелькать при запуске
     val pets by remember { app.repository.prefs.map { it.pets } }.collectAsStateWithLifecycle(null)
-    CompositionLocalProvider(LocalSnack provides snack, LocalPets provides (pets ?: false)) {
+    CompositionLocalProvider(LocalSnack provides snack, LocalPets provides (pets ?: false), LocalDishes provides rememberDishes()) {
+        VesselNotes(nav, snack)
         SharedLink(nav, shared, onSharedOpened)
         val moves = rememberMoves()
         Box(Modifier.fillMaxSize().fog().calmWhileMoving(nav)) {
@@ -114,8 +119,9 @@ fun ChaiApp(openTimer: Boolean, onTimerOpened: () -> Unit, shared: String? = nul
                 ) { TourRoute(nav, it.arguments?.getString("chapter"), first = it.arguments?.getString("first") != null) }
                 composable(
                     FORM,
-                    arguments = listOf(navArgument("tea") { nullable = true }, navArgument("draft") { nullable = true }, navArgument("link") { nullable = true }),
-                ) { FormRoute(nav) }
+                    arguments = listOf(navArgument("tea") { nullable = true }, navArgument("draft") { nullable = true }, navArgument("link") { nullable = true }, navArgument("vessel") { nullable = true }),
+                ) { FormRoute(nav, it.savedStateHandle) }
+                composable(VESSEL, arguments = listOf("id", "kind", "tea", "form").map { name -> navArgument(name) { nullable = true } }) { VesselRoute(nav) }
                 composable(AI, arguments = listOf(navArgument("topup") { nullable = true })) { AiRoute(nav, topUp = it.arguments?.getString("topup") != null) }
                 composable(
                     CONNECT,
@@ -132,6 +138,30 @@ fun ChaiApp(openTimer: Boolean, onTimerOpened: () -> Unit, shared: String? = nul
                 }
             }
             SnackHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = snackAbove(route)))
+        }
+    }
+}
+
+/** Своя посуда для имён и рисунков на всех экранах. */
+@Composable
+private fun rememberDishes(): Dishes {
+    val app = LocalContext.current.applicationContext as ChaiApplication
+    val all by remember { app.repository.vessels }.collectAsStateWithLifecycle(null)
+    val drawing by remember { app.ai.drawing.map { it.filterIsInstance<AiTarget.Vessel>().map { target -> target.id }.toSet() } }.collectAsStateWithLifecycle(emptySet())
+    return remember(all, drawing) { Dishes(all.orEmpty(), all == null, drawing, app.repository.photos::file) }
+}
+
+/** Рисунок посуды закончился, когда её экран уже закрыт. */
+@Composable
+private fun VesselNotes(nav: NavHostController, snack: SnackController) {
+    val app = LocalContext.current.applicationContext as ChaiApplication
+    val resources = LocalResources.current
+    LaunchedEffect(resources) {
+        app.ai.drawn.collect { drawn ->
+            val target = drawn.target as? AiTarget.Vessel ?: return@collect
+            if (nav.currentDestination?.route == VESSEL) return@collect
+            val vessel = app.repository.vessel(target.id)?.takeIf { !it.gone } ?: return@collect
+            snack.show(resources.getString(if (drawn.photo != null) R.string.vessel_art_ready else R.string.vessel_art_lost, vessel.name))
         }
     }
 }

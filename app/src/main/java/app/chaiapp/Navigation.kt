@@ -31,7 +31,14 @@ import app.chaiapp.feature.home.Tab
 
 internal const val HOME = "home"
 internal const val CARD = "card/{id}?pack={pack}"
-internal const val FORM = "form?tea={tea}&draft={draft}"
+/** [vessel]: открыть, чтобы вписать время для этой своей посуды. */
+internal const val FORM = "form?tea={tea}&draft={draft}&link={link}&vessel={vessel}"
+
+/** Своя посуда: готовая или новая такого вида. [tea]: добавляют с карточки чая, [form]: из формы чая. */
+internal const val VESSEL = "vessel?id={id}&kind={kind}&tea={tea}&form={form}"
+
+/** Под этим именем форма чая получает номер добавленной посуды. */
+internal const val NEW_VESSEL = "new_vessel"
 internal const val TIMER = "timer"
 internal const val RATE = "rate?brew={brew}"
 internal const val STAND = "stand"

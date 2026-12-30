@@ -8,6 +8,7 @@ import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
 import app.chaiapp.core.data.Brew
 import app.chaiapp.core.data.ChaiDatabase
+import app.chaiapp.core.data.OwnVessel
 import app.chaiapp.core.data.Pack
 import app.chaiapp.core.data.PhotoStore
 import app.chaiapp.core.data.SortOrder
@@ -16,10 +17,14 @@ import app.chaiapp.core.data.TeaStatus
 import app.chaiapp.core.data.Tweak
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.tea.Vessel
+import app.chaiapp.core.tea.VesselKind
 import app.chaiapp.core.tea.grams
+import app.chaiapp.core.tea.inStandard
+import app.chaiapp.core.tea.isGongfu
 import app.chaiapp.core.tea.left
 import app.chaiapp.core.tea.packTotal
 import app.chaiapp.core.tea.seconds
+import app.chaiapp.core.tea.shopLink
 import app.chaiapp.core.tea.volume
 import app.chaiapp.core.ui.suggestions
 import app.chaiapp.feature.form.Field
@@ -323,6 +328,121 @@ class RepositoryTest {
 
         val back = FormState.fromJson(shown.withVolume(90).toJson())!!
         assertEquals(Vessel.Yixing to 90, back.shownVessel to back.volume)
+    }
+
+    private suspend fun dish(name: String, kind: VesselKind, volume: Int, gongfu: Boolean = kind.gongfu) =
+        repository.vessel(repository.saveVessel(OwnVessel(name = name, kind = kind, gongfu = gongfu, volume = volume)))!!
+
+    @Test
+    fun ownVesselSetsVolumeAndSharesTheMemoryOfItsKind() = runBlocking {
+        val id = save(form())
+        repository.setGrams(id, 7.0)
+        val celadon = dish("Селадон", VesselKind.Gaiwan, 200)
+        assertTrue(repository.setOwnVessel(id, celadon.id))
+        val inOwn = repository.tea(id)!!
+        assertEquals(200, inOwn.tea.volume)
+        assertEquals("7 г на 100 мл обычной гайвани это 14 г на 200 мл своей", 14.0, inOwn.grams!!, 0.0)
+
+        // Объём поправили только этому чаю, обычная гайвань помнит свой
+        repository.stepVolume(id, 1)
+        assertEquals(210, repository.tea(id)!!.tea.volume)
+        repository.setVessel(id, Vessel.Gaiwan)
+        assertEquals(100, repository.tea(id)!!.tea.volume)
+        repository.setOwnVessel(id, celadon.id)
+        assertEquals("чай помнит, сколько наливали", 210, repository.tea(id)!!.tea.volume)
+
+        // У самой посуды сменили объём: он важнее прежней поправки
+        repository.saveVessel(celadon.copy(volume = 120))
+        assertEquals(120, repository.tea(id)!!.tea.volume)
+
+        // Чайник, в котором заваривают гунфу, помнит своё, а не гайвань и не кружку
+        val pot = dish("Белый", VesselKind.Porcelain, 100, gongfu = true)
+        repository.setOwnVessel(id, pot.id)
+        assertEquals(5.0, repository.tea(id)!!.grams!!, 0.0)
+        assertTrue(repository.tea(id)!!.tea.isGongfu)
+        repository.tweakSeconds(id, pot.memory, Tweak.brew(0), 25)
+        assertEquals(25, repository.tea(id)!!.seconds(Tweak.brew(0)))
+        assertEquals(10, repository.tea(id)!!.copy(tea = repository.tea(id)!!.tea.inStandard(Vessel.Gaiwan)).seconds(Tweak.brew(0)))
+    }
+
+    @Test
+    fun ownVesselChangesAndLeavesWithoutBreakingTheTea() = runBlocking {
+        val both = save(form("А"))
+        val gongfuOnly = save(form("Б").with(Field.Western, ""))
+        val mug = dish("Кружка", VesselKind.Mug, 300)
+        assertFalse("нет времени по-европейски", repository.setOwnVessel(gongfuOnly, mug.id))
+        val pot = dish("Белый", VesselKind.Porcelain, 150, gongfu = true)
+        for (id in listOf(both, gongfuOnly)) assertTrue(repository.setOwnVessel(id, pot.id))
+
+        // Теперь в нём заваривают по-европейски: чай без такого времени уходит на обычную посуду
+        repository.saveVessel(pot.copy(gongfu = false))
+        repository.tea(both)!!.tea.let { assertEquals(Vessel.Western to pot.id, it.vessel to it.ownVessel) }
+        repository.tea(gongfuOnly)!!.tea.let { assertEquals(Vessel.Gaiwan to null, it.vessel to it.ownVessel) }
+
+        now += 1000
+        repository.recordBrew(Brew(teaId = both, at = now, vessel = Vessel.Western, volume = 150, grams = 1.0, seconds = listOf(60), ownVessel = pot.id))
+        repository.deleteVessel(pot.id)
+        repository.tea(both)!!.tea.let { assertEquals(Vessel.Western to null, it.vessel to it.ownVessel) }
+        assertEquals("дневник помнит имя", "Белый", repository.vessel(repository.diary.first().single().brew.ownVessel!!)!!.name)
+        assertFalse("удалённую не выбрать", repository.setOwnVessel(both, pot.id))
+        assertEquals("в которой заваривали, та первая", listOf("Белый", "Кружка"), repository.vessels.first().map { it.name })
+        assertEquals("обычный объём от своей посуды не меняется", emptyMap<Vessel, Int>(), repository.usualVolumes().filterValues { it == 150 })
+    }
+
+    /** Снимки удалённой посуды нужны дневнику: уборка их не трогает. */
+    @Test
+    fun picturesOfVesselsSurviveTheCleaning() = runBlocking {
+        val id = repository.saveVessel(OwnVessel(name = "С", kind = VesselKind.Mug, gongfu = false, volume = 300, shot = "shot.jpg", art = "art.webp"))
+        repository.deleteVessel(id)
+        // Не через файлы: само приложение при запуске проверки тоже убирает старые снимки из этой папки
+        assertEquals(setOf("shot.jpg", "art.webp"), db.dao().photos().toSet())
+    }
+
+    @Test
+    fun formKnowsOwnVessels() = runBlocking {
+        val old = dish("Старая", VesselKind.Gaiwan, 90)
+        now += 1000
+        val new = dish("Новая", VesselKind.Gaiwan, 130)
+        val mug = dish("Кружка", VesselKind.Mug, 350)
+        val all = repository.vessels.first()
+        val fresh = form().with(Field.BestVessel, "Гайвань").withDishes(all)
+        assertEquals("новый чай сразу на своей", new.id to 130, fresh.shownOwn to fresh.volume)
+        assertNull("исинского своего нет", form().with(Field.BestVessel, "Исинский чайник").withDishes(all).shownOwn)
+        assertNull("выбрали обычную", fresh.withVessel(Vessel.Gaiwan).shownOwn)
+
+        val picked = fresh.withOwn(old).withVolume(95)
+        val back = FormState.fromJson(picked.toJson())!!.withDishes(all)
+        assertEquals(old.id to 95, back.shownOwn to back.volume)
+        val tea = repository.tea(save(back))!!.tea
+        assertEquals(old.id to 95, tea.ownVessel to tea.volume)
+        assertEquals("обычная гайвань своего не знает", 100, tea.gaiwanVolume)
+        assertEquals(old.id to 95, FormState.edit(repository.tea(tea.id)!!) { "$it" }.withDishes(all).let { it.shownOwn to it.volume })
+
+        // Без времени по-европейски кружка в форме не встаёт, а впишут время, и встанет
+        val gongfu = form().with(Field.Western, "").withDishes(all).withOwn(mug)
+        assertEquals(Vessel.Gaiwan to null, gongfu.shownVessel to gongfu.shownOwn)
+        assertEquals(mug.id, gongfu.with(Field.Western, "180").shownOwn)
+
+        // Пока черновик лежал, посуду удалили
+        repository.deleteVessel(old.id)
+        val later = FormState.fromJson(picked.toJson())!!.withDishes(repository.vessels.first())
+        assertEquals(Vessel.Gaiwan to null, later.shownVessel to later.shownOwn)
+    }
+
+    @Test
+    fun shopPageStaysWithThePack() = runBlocking {
+        assertNotNull(form().with(Field.Link, "лавка").checkedAll().errors[Field.Link])
+        val id = save(form().with(Field.Shop, "Лавка").with(Field.Link, "lavka.example/a").checkedAll())
+        assertEquals("https://lavka.example/a", repository.tea(id)!!.shopLink)
+        assertEquals("Лавка", repository.shopAt("lavka.example"))
+        repository.addPack(id, Pack(grams = 50.0, currency = "€"))
+        assertEquals("у новой пачки страницы нет, помним прежнюю", "https://lavka.example/a", repository.tea(id)!!.shopLink)
+        repository.addPack(id, Pack(grams = 50.0, currency = "€", link = "https://new.example/b"))
+        assertEquals("https://new.example/b", repository.tea(id)!!.shopLink)
+        assertEquals("https://new.example/b", FormState.edit(repository.tea(id)!!) { "$it" }[Field.Link])
+        val shared = save(form("По ссылке").copy(sources = listOf("https://page.example/c")))
+        assertEquals("карточку заполняли по странице", "https://page.example/c", repository.tea(shared)!!.shopLink)
+        assertNull(repository.tea(save(form("Без ссылки")))!!.shopLink)
     }
 
     @Test

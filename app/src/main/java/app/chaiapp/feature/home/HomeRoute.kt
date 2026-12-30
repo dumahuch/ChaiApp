@@ -35,6 +35,7 @@ internal fun HomeRoute(nav: NavHostController, entry: SavedStateHandle, model: H
     val brews by model.brews.collectAsStateWithLifecycle()
     val toad by model.toad.collectAsStateWithLifecycle()
     var open by rememberSaveable { mutableStateOf<Long?>(null) }
+    var side by rememberSaveable { mutableStateOf(ShelfSide.Teas) }
     val now = rememberNow()
     val tab by entry.getStateFlow(TAB, Tab.Teas.name).collectAsStateWithLifecycle()
     val brewing = brewing()
@@ -69,12 +70,16 @@ internal fun HomeRoute(nav: NavHostController, entry: SavedStateHandle, model: H
             onRate = { nav.open("rate?brew=$it") },
             onHistory = { day -> nav.open(if (day == null) "history" else "history?day=${day.toEpochDay()}") },
             onSettings = { nav.open(SETTINGS) },
+            onVessel = { nav.open("vessel?id=$it") },
+            onNewVessel = { nav.open("vessel?kind=${it.name}") },
         ),
         tab = Tab.valueOf(tab),
         onTab = { entry[TAB] = it.name },
         brews = brews,
         clock = session?.takeIf { it.started }?.let { { sessionText(it, brewing.clock::elapsed) } },
         toad = toad,
+        side = side,
+        onSide = { side = it },
     )
     RecordSheet(brews?.firstOrNull { it.brew.id == open }, now, fromTea = false, nav) { open = null }
     SheetHost(adding, { adding = false }) {

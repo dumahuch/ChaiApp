@@ -1,5 +1,6 @@
 package app.chaiapp.core.ui
 
+import android.content.ClipboardManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -42,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -52,6 +55,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import app.chaiapp.R
+import app.chaiapp.core.tea.linkIn
 import app.chaiapp.core.theme.ChaiColors
 import app.chaiapp.core.theme.ChaiShape
 import app.chaiapp.core.theme.ChaiSize
@@ -165,6 +169,35 @@ fun ChaiField(
         }
         FieldHint(hint, error)
     }
+}
+
+/** Ссылка: пока пусто, под полем тихая кнопка «Вставить ссылку». */
+@Composable
+fun LinkField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    onPaste: () -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "",
+    info: String? = null,
+    error: String? = null,
+    focus: FocusRequester? = null,
+    onLeave: () -> Unit = {},
+    onDone: (() -> Unit)? = null,
+) {
+    Column(modifier) {
+        ChaiField(label, value, onChange, placeholder = placeholder, info = info, error = error, keys = Keys.Link, focus = focus, onLeave = onLeave, onDone = onDone)
+        // Кнопка без фона: сдвигаем, чтобы её текст встал по левому краю
+        if (value.isEmpty()) ChaiButton(stringResource(R.string.ask_link_paste), onPaste, Modifier.offset(x = -ChaiSpace.s3), ChaiButtonKind.Text)
+    }
+}
+
+/** Взять адрес сайта из скопированного. [onLink] получает null, если его там нет. */
+@Composable
+fun rememberLinkPaste(onLink: (String?) -> Unit): () -> Unit {
+    val clipboard = LocalContext.current.getSystemService(ClipboardManager::class.java)
+    return { onLink(linkIn(clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString())) }
 }
 
 /** Что предложить под полем: пусто, последние; набирают, подходящие; имя вписано целиком, ничего. */

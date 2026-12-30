@@ -18,19 +18,26 @@ import app.chaiapp.core.data.BackupFailed
 import app.chaiapp.core.data.Brew
 import app.chaiapp.core.data.BrewFull
 import app.chaiapp.core.data.Draft
+import app.chaiapp.core.data.OwnVessel
 import app.chaiapp.core.data.Prefs
 import app.chaiapp.core.data.SortOrder
 import app.chaiapp.core.data.TeaFull
 import app.chaiapp.core.data.TimerSound
 import app.chaiapp.core.data.Tweak
+import app.chaiapp.core.data.VesselPick
 import app.chaiapp.core.data.toJson
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.tea.Vessel
+import app.chaiapp.core.tea.VesselKind
+import app.chaiapp.core.tea.inOwn
 import app.chaiapp.core.tea.seconds
+import app.chaiapp.core.tea.vesselsFor
 import app.chaiapp.core.theme.ChaiColors
 import app.chaiapp.core.theme.ChaiSpace
 import app.chaiapp.core.theme.ChaiTheme
 import app.chaiapp.core.ui.Bowl
+import app.chaiapp.core.ui.KindSheet
+import app.chaiapp.core.ui.LocalDishes
 import app.chaiapp.core.ui.LocalPets
 import app.chaiapp.core.ui.SheetBody
 import app.chaiapp.core.ui.SheetHandle
@@ -66,6 +73,7 @@ import app.chaiapp.feature.home.HomeScreen
 import app.chaiapp.feature.home.QuickSheet
 import app.chaiapp.feature.home.ShelfActions
 import app.chaiapp.feature.home.ShelfFilter
+import app.chaiapp.feature.home.ShelfSide
 import app.chaiapp.feature.home.ShelfUi
 import app.chaiapp.feature.home.Tab
 import app.chaiapp.feature.home.buildShelf
@@ -89,6 +97,12 @@ import app.chaiapp.feature.settings.SoundSheet
 import app.chaiapp.feature.settings.TourSheet
 import app.chaiapp.feature.stand.Samples
 import app.chaiapp.feature.tour.TourOffer
+import app.chaiapp.feature.vessel.DeleteVesselSheet
+import app.chaiapp.feature.vessel.LeaveVesselSheet
+import app.chaiapp.feature.vessel.VesselActions
+import app.chaiapp.feature.vessel.VesselForm
+import app.chaiapp.feature.vessel.VesselScreen
+import app.chaiapp.feature.vessel.VesselWork
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
 import java.time.LocalDate
@@ -185,8 +199,21 @@ abstract class Shots {
         buildShelf(teas, drafts, SortOrder.Recent, filter, query, Locale.forLanguageTag("ru")) { it.name }
 
     @Composable
-    protected fun Home(ui: ShelfUi, tab: Tab = Tab.Teas, brews: List<BrewFull> = emptyList(), clock: String? = null, toad: Int = 0) =
-        HomeScreen(ui, ui.query, { File(it) }, now, ShelfActions(), tab, {}, brews, clock?.let { { it } }, toad)
+    protected fun Home(ui: ShelfUi, tab: Tab = Tab.Teas, brews: List<BrewFull> = emptyList(), clock: String? = null, toad: Int = 0, side: ShelfSide = ShelfSide.Teas) =
+        HomeScreen(ui, ui.query, { File(it) }, now, ShelfActions(), tab, {}, brews, clock?.let { { it } }, toad, side)
+
+    /** Своя посуда для снимков: рисунок, фото в рамке и та, которую ещё рисуют. */
+    protected val dishes = listOf(
+        OwnVessel(1, "Белый чайник", VesselKind.Porcelain, true, 150, pick = VesselPick.Art, shot = "shot-white.jpg", art = "white.webp"),
+        OwnVessel(2, "Селадон", VesselKind.Gaiwan, true, 110, pick = VesselPick.Art, art = "celadon.webp"),
+        OwnVessel(3, "Зимняя кружка с длинным именем", VesselKind.Mug, false, 350, pick = VesselPick.Art, art = "winter.webp"),
+        OwnVessel(4, "Стеклянный", VesselKind.Glass, false, 300, pick = VesselPick.Shot, shot = "shot-glass.jpg"),
+        OwnVessel(5, "Новый", VesselKind.Yixing, true, 120, pick = VesselPick.Art, shot = "shot-white.jpg"),
+    )
+    protected val pictures = { name: String -> File("src/test/pictures", name) }
+
+    @Composable
+    protected fun Dishes(content: @Composable () -> Unit) = CompositionLocalProvider(LocalDishes provides app.chaiapp.core.ui.Dishes(dishes, drawing = setOf(5L), photo = pictures), content = content)
 
     /** Записи стенда так, как их отдаёт база. */
     protected fun diaryOf(teas: List<TeaFull>): List<BrewFull> =
@@ -223,6 +250,12 @@ class ShelfShots : Shots() {
         val draft = FormState().with(Field.Name, "Лао Ча Тоу").withType(TeaType.Shu, format)
         Home(shelf(Samples.many(now), listOf(Draft(1, now, draft.toJson()), Draft(2, now, "битый"))))
     }
+
+    @Test
+    fun homeVessels() = shoot("home-vessels") { Dishes { Home(shelf(Samples.teas(now)), side = ShelfSide.Vessels) } }
+
+    @Test
+    fun homeVesselsEmpty() = shoot("home-vessels-empty") { Home(shelf(Samples.teas(now)), side = ShelfSide.Vessels) }
 
     @Test
     fun homeEmpty() = shoot("home-empty") { Home(shelf(emptyList())) }
@@ -372,6 +405,40 @@ class CardShots : Shots() {
     }
 }
 
+class VesselShots : Shots() {
+    private val white = VesselForm.edit(dishes[0], 1)
+    private val brews = Samples.teas(now).let { teas -> diaryOf(teas).filter { it.tea.id == teas[0].tea.id } }
+
+    @Composable
+    private fun Page(form: VesselForm, work: VesselWork = VesselWork(), canDraw: Boolean = true, brews: List<BrewFull> = emptyList()) =
+        VesselScreen(form, pictures, work, canDraw, 38_000, brews, 1, VesselActions())
+
+    @Test
+    fun new() = shoot("vessel-new") { Page(VesselForm(1, kind = VesselKind.Gaiwan)) }
+
+    @Test
+    fun edit() = shoot("vessel") { Page(white, brews = brews) }
+
+    @Test
+    fun long() {
+        shootLong("vessel") { Page(white, brews = brews) }
+        shootLong("vessel-offer") { Page(white.copy(art = null)) }
+        shootLong("vessel-failed") { Page(white.copy(art = null), VesselWork(failed = true)) }
+        shootLong("vessel-photo") { Page(VesselForm.edit(dishes[3], 1), canDraw = false) }
+        shootLong("vessel-cutout") { Page(VesselForm(1, kind = VesselKind.Gaiwan).withShot("celadon.webp", true)) }
+    }
+
+    @Test
+    fun drawing() = shoot("vessel-drawing", english = false) { Page(white.copy(art = null), VesselWork(drawing = true)) }
+
+    /** Своя посуда на карточке, а чай кончается: рядом с остатком страница магазина. */
+    @Test
+    fun card() = shoot("card-own", english = false, on = setOf("phone", "narrow")) {
+        val low = Samples.teas(now)[3].let { full -> full.copy(tea = full.tea.inOwn(dishes[0]), packs = full.packs.map { it.copy(link = "https://chai-klub.example/dyan-hun") }) }
+        Dishes { Card(low) }
+    }
+}
+
 class FormShots : Shots() {
     /** После ИИ: пока рисуется картинка, на её месте слонёнок, под посудой совет. */
     @Test
@@ -406,10 +473,24 @@ class SheetShots : Shots() {
     fun sheetType() = shoot("sheet-type", english = false, on = setOf("phone", "narrow")) { Sheet { TypeSheet(TeaType.Oolong) {} } }
 
     @Test
-    fun sheetVessel() = shoot("sheet-vessel", english = false, on = setOf("phone", "narrow")) { Sheet { VesselSheet("Посуда и способ", Vessel.entries, Vessel.Yixing) {} } }
+    fun sheetVessel() = shoot("sheet-vessel", english = false, on = setOf("phone", "narrow")) { Sheet { VesselSheet("В чём завариваем?", Vessel.standard, Vessel.Yixing) {} } }
 
     @Test
-    fun sheetPack() = shoot("sheet-pack", english = false, on = setOf("phone", "narrow")) { Sheet { PackSheet(Samples.teas(now)[0].packs.last().copy(shop = ""), "€", listOf("Чайная лавка", "Moychay", "Yunnan Sourcing")) {} } }
+    fun sheetVesselOwn() = shoot("sheet-vessel-own", on = setOf("phone", "narrow", "wide")) {
+        Dishes { Sheet { VesselSheet("В чём завариваем?", vesselsFor(Samples.teas(now)[0].tea.copy(western = emptyList())), Vessel.Gaiwan, 2) {} } }
+    }
+
+    @Test
+    fun sheetKind() = shoot("sheet-kind", english = false, on = setOf("phone", "narrow")) { Sheet { KindSheet("Что добавляем?", null) {} } }
+
+    @Test
+    fun sheetVesselDelete() = shoot("sheet-vessel-delete", on = setOf("phone", "narrow")) { Sheet { DeleteVesselSheet("Селадон", 3, {}, {}) } }
+
+    @Test
+    fun sheetVesselLeave() = shoot("sheet-vessel-leave", on = setOf("phone", "narrow")) { Sheet { LeaveVesselSheet(true, {}, {}) } }
+
+    @Test
+    fun sheetPack() = shoot("sheet-pack", english = false, on = setOf("phone", "narrow")) { Sheet { PackSheet(Samples.teas(now)[0].packs.last().copy(shop = ""), "€", listOf("Чайная лавка", "Moychay", "Yunnan Sourcing"), "") {} } }
 
     @Test
     fun sheetQuick() = shoot("sheet-quick", english = false, on = setOf("phone", "narrow")) { Sheet { QuickSheet(shelf(Samples.teas(now)).recent, now, {}, {}, {}) } }

@@ -5,6 +5,7 @@ import app.chaiapp.R
 import app.chaiapp.core.ai.AnswerVessel
 import app.chaiapp.core.ai.Season
 import app.chaiapp.core.ai.TeaAnswer
+import app.chaiapp.core.data.OwnVessel
 import app.chaiapp.core.data.Pack
 import app.chaiapp.core.data.PictureKind
 import app.chaiapp.core.data.Tea
@@ -18,6 +19,7 @@ import app.chaiapp.core.tea.bestVessel
 import app.chaiapp.core.tea.clean
 import app.chaiapp.core.tea.editLastPack
 import app.chaiapp.core.tea.left
+import app.chaiapp.core.tea.linkOf
 import app.chaiapp.core.tea.packTotal
 import app.chaiapp.core.tea.parseNumber
 import app.chaiapp.core.tea.parseSeconds
@@ -29,7 +31,7 @@ enum class Field(val max: Int) {
     Name(60), TempMin(3), TempMax(3), RinseSec(3), Rest(4),
     Gongfu(120), GongfuNotes(600), Western(60), GongfuRatio(5), WesternRatio(5),
     Taste(120), Region(80), Processing(80), BestVessel(80), Harvest(40),
-    PackGrams(8), Price(9), Left(8), Shop(80), Note(2000),
+    PackGrams(8), Price(9), Left(8), Shop(80), Link(1000), Note(2000),
 }
 
 /** Что не так в поле, понятными словами. */
@@ -88,6 +90,11 @@ data class FormState(
     val vessel: Vessel? = null,
     /** Сколько воды наливают в каждую посуду. */
     val volumes: Map<Vessel, Int> = emptyMap(),
+    /** Выбранная своя посуда; [vessel] тогда её вид. */
+    val ownVessel: Long? = null,
+    val ownVolumes: Map<Long, Int> = emptyMap(),
+    /** Своя посуда каждого вида: пока посуду не выбирали, новый чай встаёт на неё. */
+    val mine: Map<Vessel, Long> = emptyMap(),
     /** У чая уже есть взвешенные пачки: «Осталось» относится ко всем сразу. */
     val stocked: Boolean = false,
 ) {
@@ -108,14 +115,45 @@ data class FormState(
         get() {
             val gongfu = get(Field.Gongfu).isNotBlank()
             val western = get(Field.Western).isNotBlank()
-            return Vessel.entries.filter { (!gongfu && !western) || (if (it.gongfu) gongfu else western) }
+            return Vessel.standard.filter { (!gongfu && !western) || (if (it.gongfu) gongfu else western) }
         }
-    val shownVessel: Vessel get() = vessel?.takeIf { it in vessels } ?: bestVessel(get(Field.BestVessel), vessels)
-    val volume: Int get() = volumeOf(shownVessel)
+
+    /** Годится ли посуда с таким способом: для него вписано время или времени нет ещё никакого. */
+    fun fits(gongfu: Boolean): Boolean = vessels.any { it.gongfu == gongfu }
+
+    val shownVessel: Vessel get() = vessel?.takeIf { fits(it.gongfu) } ?: bestVessel(get(Field.BestVessel), vessels)
+
+    /** Своя посуда, которая стоит в форме; null: обычная. */
+    val shownOwn: Long? get() = if (vessel == null) mine[shownVessel] else ownVessel?.takeIf { vessel == shownVessel }
+    val step: Int get() = shownVessel.step
+    val volume: Int get() = shownOwn?.let { ownVolumes[it] } ?: volumeOf(shownVessel)
     private fun volumeOf(vessel: Vessel) = volumes[vessel] ?: vessel.defaultVolume
 
-    fun withVessel(next: Vessel): FormState = copy(vessel = next, touched = true)
-    fun withVolume(ml: Int): FormState = copy(volumes = volumes + (shownVessel to ml.coerceIn(VOLUME_RANGE)), touched = true)
+    fun withVessel(next: Vessel): FormState = copy(vessel = next, ownVessel = null, touched = true)
+    fun withOwn(own: OwnVessel): FormState =
+        copy(vessel = own.memory, ownVessel = own.id, ownVolumes = mapOf(own.id to own.volume) + ownVolumes, touched = true)
+
+    fun withVolume(ml: Int): FormState {
+        val fit = ml.coerceIn(VOLUME_RANGE)
+        val own = shownOwn ?: return copy(volumes = volumes + (shownVessel to fit), touched = true)
+        return copy(ownVolumes = ownVolumes + (own to fit), touched = true)
+    }
+
+    /** Сверить с нынешней своей посудой: удалённая уходит, а новый чай узнаёт, на какую вставать. [all]: недавние первыми. */
+    fun withDishes(all: List<OwnVessel>): FormState {
+        val here = all.filter { !it.gone }
+        val chosen = here.firstOrNull { it.id == ownVessel }
+        val first = if (isEdit) emptyList() else here.filter { it.gongfu && it.memory in Vessel.standard }
+        val picked = when {
+            ownVessel == null -> this
+            chosen == null -> copy(ownVessel = null, vessel = vessel?.let { if (it in Vessel.standard) it else Vessel.Gaiwan })
+            else -> copy(vessel = chosen.memory)
+        }
+        return picked.copy(
+            ownVolumes = here.associate { it.id to it.volume } + ownVolumes.filterKeys { id -> here.any { it.id == id } },
+            mine = first.reversed().associate { it.memory to it.id },
+        )
+    }
 
     /** Карточку заполнил ИИ, и её ещё не проверили. */
     val fromAi: Boolean get() = !isEdit && (ai.isNotEmpty() || aiType)
@@ -150,7 +188,9 @@ data class FormState(
         return copy(
             type = type ?: answer.type,
             rinses = answer.rinses ?: 0,
-            values = marks + (if (name.isEmpty()) emptyMap() else mapOf(Field.Name to name)),
+            values = marks + (if (name.isEmpty()) emptyMap() else mapOf(Field.Name to name)) +
+                // Страница, по которой заполняли, и есть страница магазина
+                (if (ask.link.isEmpty()) emptyMap() else mapOf(Field.Link to ask.link)),
             errors = emptyMap(),
             touched = true,
             fromScheme = false,
@@ -286,6 +326,7 @@ data class FormState(
                 val left = parseNumber(text)
                 if (!stocked && weight != null && left != null && left > weight) FieldError(R.string.error_left_more) else null
             }
+            Field.Link -> if (linkOf(text) == null) FieldError(R.string.ask_link_bad) else null
             else -> null
         }
     }
@@ -338,6 +379,8 @@ data class FormState(
         put("sources", JSONArray(sources))
         vessel?.let { put("vessel", it.name) }
         put("volumes", JSONObject().apply { volumes.forEach { (vessel, ml) -> put(vessel.name, ml) } })
+        ownVessel?.let { put("ownVessel", it) }
+        put("ownVolumes", JSONObject().apply { ownVolumes.forEach { (id, ml) -> put(id.toString(), ml) } })
         put("stocked", stocked)
         put("values", JSONObject().apply { values.forEach { (field, text) -> put(field.name, text) } })
     }.toString()
@@ -375,6 +418,9 @@ data class FormState(
             gaiwanVolume = volumeOf(Vessel.Gaiwan),
             yixingVolume = volumeOf(Vessel.Yixing),
             westernVolume = volumeOf(Vessel.Western),
+            ownVessel = shownOwn,
+            // Чай помнит объём только той посуды, в которой его заваривали
+            ownVolumes = before?.ownVolumes.orEmpty() + listOfNotNull(shownOwn).associateWith { volume },
         )
     }
 
@@ -385,7 +431,8 @@ data class FormState(
         val harvest = get(Field.Harvest).trim()
         val shop = get(Field.Shop).trim()
         val left = parseNumber(get(Field.Left))
-        if (old.isEmpty() && weight == null && left == null && price == null && harvest.isEmpty() && shop.isEmpty()) return emptyList()
+        val link = linkOf(get(Field.Link)).orEmpty()
+        if (old.isEmpty() && weight == null && left == null && price == null && harvest.isEmpty() && shop.isEmpty() && link.isEmpty()) return emptyList()
         val packs = if (old.sumOf { it.grams } > 0) {
             editLastPack(old, weight?.let(::clean), left)
         } else {
@@ -400,6 +447,7 @@ data class FormState(
             currency = if (price == last.price && last.currency.isNotEmpty()) last.currency else currency,
             harvest = harvest,
             shop = shop,
+            link = link,
         )
     }
 
@@ -430,6 +478,8 @@ data class FormState(
                 sources = tea.sources,
                 vessel = tea.vessel,
                 volumes = mapOf(Vessel.Gaiwan to tea.gaiwanVolume, Vessel.Yixing to tea.yixingVolume, Vessel.Western to tea.westernVolume),
+                ownVessel = tea.ownVessel,
+                ownVolumes = tea.ownVolumes,
                 stocked = full.packTotal > 0,
                 values = mapOf(
                     Field.Name to tea.name,
@@ -451,6 +501,7 @@ data class FormState(
                     Field.Price to pack?.price.orBlank(),
                     Field.Left to if (full.packTotal > 0) format(full.left) else "",
                     Field.Shop to pack?.shop.orEmpty(),
+                    Field.Link to pack?.link.orEmpty(),
                     Field.Note to tea.note,
                 ).filterValues { it.isNotEmpty() },
             )
@@ -491,6 +542,10 @@ data class FormState(
                 vessel = Vessel.entries.firstOrNull { it.name == json.optString("vessel") },
                 volumes = json.optJSONObject("volumes")?.let { saved ->
                     Vessel.entries.filter { saved.has(it.name) }.associateWith { saved.getInt(it.name).coerceIn(VOLUME_RANGE) }
+                }.orEmpty(),
+                ownVessel = if (json.has("ownVessel")) json.getLong("ownVessel") else null,
+                ownVolumes = json.optJSONObject("ownVolumes")?.let { saved ->
+                    saved.keys().asSequence().associate { it.toLong() to saved.getInt(it).coerceIn(VOLUME_RANGE) }
                 }.orEmpty(),
                 stocked = json.optBoolean("stocked"),
             )

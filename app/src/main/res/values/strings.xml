@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ChaiApp</string>
-    <string name="tab_teas">Teas</string>
+    <string name="tab_teas">Shelf</string>
     <string name="tab_diary">Diary</string>
     <string name="brew">Brew</string>
-    <string name="title_teas">My teas</string>
     <string name="title_diary">Diary</string>
     <string name="open_probes">Test screen</string>
     <string name="back">Back</string>
@@ -80,7 +79,7 @@
     <string name="vessel_gaiwan">Gaiwan</string>
     <string name="vessel_yixing">Yixing teapot</string>
     <string name="vessel_western">Teapot or mug</string>
-    <string name="vessel_title">Teaware and method</string>
+    <string name="vessel_title">What are we brewing in?</string>
     <string name="vessel_plan">What you brew in</string>
     <string name="vessel_advised">We suggest: %1$s</string>
     <string name="vessel_gongfu_about">Gongfu: lots of leaf, little water, short infusions</string>
@@ -542,6 +541,8 @@
     <string name="demo_oolong">Tieguanyin</string>
     <string name="demo_red">Dian Hong</string>
     <string name="demo_white">Bai Mu Dan</string>
+    <string name="demo_vessel1">Oolong gaiwan</string>
+    <string name="demo_vessel2">Pu-erh teapot</string>
     <string name="demo_shop">Tea shop</string>
     <string name="demo_harvest">Spring 2025</string>
     <string name="demo_record_note">Cocoa from the third infusion</string>
@@ -848,4 +849,75 @@
         <item quantity="one">About $%1$s in the account, enough for roughly %2$d tea</item>
         <item quantity="other">About $%1$s in the account, enough for roughly %2$d teas</item>
     </plurals>
+    <!-- Own teaware -->
+    <string name="shelf_sides">What is on the shelf</string>
+    <string name="side_teas">Teas</string>
+    <string name="side_vessels">Teaware</string>
+    <string name="vessel_add">Add teaware</string>
+    <string name="vessel_add_own">Add your own</string>
+    <string name="vessels_empty">No teaware of your own yet</string>
+    <string name="vessels_empty_text">Every tea card already offers a plain gaiwan and teapots. Add yours and the grams will match its size</string>
+    <string name="vessel_drawing">Drawing…</string>
+    <string name="vessels_own">Yours</string>
+    <string name="vessels_standard">Standard</string>
+    <string name="vessel_no_time_gongfu">This tea has no gongfu times, add them</string>
+    <string name="vessel_no_time_western">This tea has no Western times, add them</string>
+    <string name="vessel_kind_new">What are we adding?</string>
+    <string name="vessel_kind_title">Kind of teaware</string>
+    <string name="vessel_kind">Kind</string>
+    <string name="vessel_new">New teaware</string>
+    <string name="vessel_edit">Teaware</string>
+    <string name="vessel_picture">Picture</string>
+    <string name="vessel_shoot">Take a photo</string>
+    <string name="vessel_shoot_ai">AI redraws it in watercolour, or keep the photo itself</string>
+    <string name="vessel_shoot_plain">It replaces the ready-made drawing</string>
+    <string name="vessel_gallery_note">A photo or a PNG without a background</string>
+    <string name="vessel_your_photo">Your photo</string>
+    <string name="vessel_pick_art">Drawing</string>
+    <string name="vessel_pick_shot">Photo</string>
+    <string name="vessel_pick_own">Yours</string>
+    <string name="vessel_art_done">Drawn from your photo</string>
+    <string name="vessel_art_offer">AI redraws it in watercolour like the ready-made ones and removes the background. A separate paid request, %s</string>
+    <string name="vessel_shot_note">The photo stays as it is, in a frame</string>
+    <string name="vessel_cutout_note">No background already, nothing to redraw</string>
+    <string name="vessel_ready_note">Our own drawing for this kind, free</string>
+    <string name="vessel_drawing_note">Drawing. Feel free to save and leave, the picture will find its place</string>
+    <string name="vessel_draw">Draw</string>
+    <string name="vessel_draw_again">Draw again</string>
+    <string name="vessel_draw_failed">The drawing did not work out. The photo is safe, you can try again</string>
+    <string name="vessel_connect">Connect AI</string>
+    <string name="vessel_connect_note">It redraws the photo in watercolour</string>
+    <string name="vessel_elephant">A little elephant is painting your teaware</string>
+    <string name="vessel_measure">How to find the volume</string>
+    <string name="vessel_measure_text">Put it on a scale, zero it and pour in water as usual. 100 g is 100 ml.</string>
+    <string name="vessel_how">How you brew in it</string>
+    <string name="vessel_how_gongfu">Plenty of leaf, short infusions</string>
+    <string name="vessel_how_western">Little leaf, steeped for minutes</string>
+    <string name="vessel_brews">Sessions</string>
+    <string name="vessel_favourite">Most often</string>
+    <string name="vessel_add_done">Add</string>
+    <string name="vessel_take_ready">Use the ready-made one</string>
+    <string name="vessel_added">Teaware added</string>
+    <string name="vessel_added_card">Now brewing in “%s”</string>
+    <string name="vessel_added_form">Teaware added and selected</string>
+    <string name="vessel_delete">Delete teaware</string>
+    <string name="vessel_delete_text">Diary entries will stay.</string>
+    <plurals name="vessel_delete_teas">
+        <item quantity="one">%d tea will switch to standard teaware.</item>
+        <item quantity="other">%d teas will switch to standard teaware.</item>
+    </plurals>
+    <string name="vessel_deleted">Teaware deleted</string>
+    <string name="vessel_leave">Save this teaware?</string>
+    <string name="vessel_leave_text">Otherwise your changes will be lost.</string>
+    <string name="vessel_leave_paid">The drawing is already paid for and will be lost if you do not save.</string>
+    <string name="vessel_art_ready">Drawing ready: “%s”</string>
+    <string name="vessel_art_lost">The drawing of “%s” did not work out. Open it to try again</string>
+
+    <!-- Shop page -->
+    <string name="shop_page">Shop page</string>
+    <string name="shop_page_hint">To buy it again later</string>
+    <string name="buy_again">Buy again</string>
+
+    <string name="tour_shelf4">Teaware lives next door</string>
+    <string name="tour_shelf4_text">Add your gaiwan or teapot once, with its volume. Then pick it on a tea card and the grams will fit it.</string>
 </resources>

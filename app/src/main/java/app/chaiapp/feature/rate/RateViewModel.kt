@@ -31,6 +31,7 @@ data class RateSubject(
     val infusions: Int,
     /** Запись дневника, какой она была до правки. Null: чаепитие новое. */
     val old: Brew? = null,
+    val ownVessel: Long? = null,
 )
 
 class RateViewModel(
@@ -72,7 +73,7 @@ class RateViewModel(
         if (saved.get<Int>("rating") == null) rating = session.rating
         if (saved.get<String>("note") == null) note = session.note
         val infusions = session.result(brewing.clock, partial = true).count { it > 0 }
-        return RateSubject(tea.name, tea.type, session.grams ?: 0.0, session.vessel, session.volume, infusions)
+        return RateSubject(tea.name, tea.type, session.grams ?: 0.0, session.vessel, session.volume, infusions, ownVessel = session.ownVessel)
     }
 
     private suspend fun fromDiary(id: Long): RateSubject? {
@@ -81,7 +82,7 @@ class RateViewModel(
         // После возвращения из фона набранное важнее записанного
         if (saved.get<Int>("rating") == null) rating = brew.rating
         if (saved.get<String>("note") == null) note = brew.note
-        return RateSubject(tea.name, tea.type, brew.grams, brew.vessel, brew.volume, brew.seconds.count { it > 0 }, brew)
+        return RateSubject(tea.name, tea.type, brew.grams, brew.vessel, brew.volume, brew.seconds.count { it > 0 }, brew, brew.ownVessel)
     }
 
     fun setStars(value: Int) {

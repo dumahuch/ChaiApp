@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -75,14 +76,17 @@ import androidx.compose.ui.unit.IntSize
 import app.chaiapp.R
 import app.chaiapp.close
 import app.chaiapp.core.data.TeaFull
+import app.chaiapp.core.data.isCutout
 import app.chaiapp.core.tea.JarLevel
 import app.chaiapp.core.tea.TeaType
+import app.chaiapp.core.tea.VesselKind
 import app.chaiapp.core.tea.cakeStock
 import app.chaiapp.core.tea.jarLevel
 import app.chaiapp.core.tea.left
 import app.chaiapp.core.tea.packTotal
 import app.chaiapp.core.theme.ChaiColors
 import app.chaiapp.core.theme.ChaiPaint
+import app.chaiapp.core.theme.ChaiShape
 import app.chaiapp.core.theme.ChaiSize
 import app.chaiapp.core.theme.ChaiSpace
 import app.chaiapp.core.theme.ChaiType
@@ -149,6 +153,44 @@ fun TeaPhoto(type: TeaType?, own: File?, widthPx: Int, modifier: Modifier = Modi
         photo?.let { Image(it, description, Modifier.fillMaxSize(), alignment = alignment, contentScale = ContentScale.Crop) }
     }
 }
+
+/** Готовый рисунок вида посуды. */
+@get:DrawableRes
+val VesselKind.picture: Int
+    get() = when (this) {
+        VesselKind.Gaiwan -> R.drawable.vessel_art_gaiwan
+        VesselKind.Yixing -> R.drawable.vessel_art_yixing
+        VesselKind.Porcelain -> R.drawable.vessel_art_western
+        VesselKind.Glass -> R.drawable.vessel_art_glass
+        VesselKind.Mug -> R.drawable.vessel_art_mug
+    }
+
+/**
+ * Рисунок посуды. Без фона он стоит как есть, а фото с фоном лежит в рамке. [own] null или не читается: готовый рисунок [ready].
+ */
+@Composable
+fun VesselArt(own: File?, @DrawableRes ready: Int, size: Dp, description: String? = null) {
+    val context = LocalContext.current
+    val key = "vessel/${own?.name}"
+    val still = LocalInspectionMode.current
+    val picture by produceState(own?.let { PhotoCache[key] ?: if (still) loadPhoto(context, it, null, VESSEL_PX) else null }, key) {
+        if (own != null && PhotoCache[key] == null) {
+            withContext(Dispatchers.IO) { loadPhoto(context, own, null, VESSEL_PX) }?.let { PhotoCache.put(key, it) }
+        }
+        value = if (own == null) null else PhotoCache[key]
+    }
+    val shown = picture
+    if (own == null || shown == null) {
+        Image(ImageBitmap.imageResource(ready), description, Modifier.size(size))
+    } else if (isCutout(own.name)) {
+        Image(shown, description, Modifier.size(size))
+    } else {
+        Image(shown, description, Modifier.size(size).clip(if (size > ChaiSize.vessel) ChaiShape.field else ChaiShape.small), contentScale = ContentScale.Crop)
+    }
+}
+
+/** Один размер на все места: крупнее 168 dp посуду не показывают. */
+private const val VESSEL_PX = 480
 
 /** Подкраска под фото. Тип ещё не выбран: просто светлое место. */
 @Composable

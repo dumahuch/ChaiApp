@@ -3,18 +3,24 @@ package app.chaiapp.core.data
 import android.content.Context
 import androidx.room3.withWriteTransaction
 import app.chaiapp.core.tea.Vessel
+import app.chaiapp.core.tea.afterEdit
 import app.chaiapp.core.tea.clean
 import app.chaiapp.core.tea.consume
 import app.chaiapp.core.tea.grams
 import app.chaiapp.core.tea.gramsTweak
+import app.chaiapp.core.tea.hasTime
 import app.chaiapp.core.tea.hostOf
+import app.chaiapp.core.tea.inOwn
+import app.chaiapp.core.tea.inStandard
 import app.chaiapp.core.tea.left
 import app.chaiapp.core.tea.recipeSeconds
 import app.chaiapp.core.tea.seconds
 import app.chaiapp.core.tea.survivingTweaks
 import app.chaiapp.core.tea.volume
 import app.chaiapp.core.tea.withVolume
+import app.chaiapp.core.tea.withoutOwn
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -60,12 +66,13 @@ data class Snapshot(
     val packs: List<Pack>,
     val tweaks: List<Tweak>,
     val brews: List<Brew>,
+    val vessels: List<OwnVessel>,
     val drafts: List<Draft>,
     val settings: List<Setting>,
 ) {
     /** Чаи, которые человек видит: удалённые остаются только ради дневника. */
     val shownTeas: Int get() = teas.count { it.status != TeaStatus.Gone }
-    val isEmpty: Boolean get() = teas.isEmpty() && drafts.isEmpty()
+    val isEmpty: Boolean get() = teas.isEmpty() && drafts.isEmpty() && vessels.isEmpty()
 }
 
 /** Все данные приложения. Каждое изменение идёт одной операцией базы: либо целиком, либо никак. */
@@ -138,7 +145,7 @@ class TeaRepository(private val db: ChaiDatabase, val photos: PhotoStore, privat
     /** Всё разом, одним согласованным слепком. */
     suspend fun snapshot(): Snapshot = db.withWriteTransaction {
         Snapshot(
-            dao.allTeas(), dao.allPacks(), dao.allTweaks(), dao.allBrews(), dao.allDrafts(),
+            dao.allTeas(), dao.allPacks(), dao.allTweaks(), dao.allBrews(), dao.allVessels(), dao.allDrafts(),
             dao.settingsNow().filter { it.name in COPIED_SETTINGS },
         )
     }
@@ -146,11 +153,13 @@ class TeaRepository(private val db: ChaiDatabase, val photos: PhotoStore, privat
     /** Заменить всё содержимым копии. Одна операция базы: либо целиком, либо всё остаётся как было. */
     suspend fun restore(snapshot: Snapshot) = db.withWriteTransaction {
         dao.deleteAllTeas()
+        dao.deleteAllVessels()
         dao.deleteAllDrafts()
         // Начатое чаепитие ссылается на прежние номера чаёв
         dao.deleteSetting(SESSION)
         COPIED_SETTINGS.forEach { dao.deleteSetting(it) }
         snapshot.settings.filter { it.name in COPIED_SETTINGS }.forEach { dao.putSetting(it) }
+        snapshot.vessels.forEach { dao.putVessel(it) }
         snapshot.teas.forEach { dao.insertTea(it) }
         dao.insertPacks(snapshot.packs)
         dao.putTweaks(snapshot.tweaks)
@@ -180,19 +189,63 @@ class TeaRepository(private val db: ChaiDatabase, val photos: PhotoStore, privat
         savedId
     }
 
+    /* Своя посуда */
+
+    /** Вся, вместе с удалённой: ту ещё называет дневник. Последняя, в которой заваривали, первой, новая тоже. */
+    val vessels: Flow<List<OwnVessel>> = combine(dao.vessels(), dao.vesselUse()) { all, use ->
+        val last = use.associate { it.id to it.at }
+        all.sortedByDescending { last[it.id] ?: it.createdAt }
+    }.distinctUntilChanged()
+
+    suspend fun vessel(id: Long): OwnVessel? = dao.vessel(id)
+
+    fun brewsIn(vessel: Long): Flow<List<BrewFull>> = dao.brewsIn(vessel)
+
+    /** Новая (id = 0) или поправленная. Чаи, которые в ней заваривают, узнают о новом объёме и способе. */
+    suspend fun saveVessel(vessel: OwnVessel): Long = db.withWriteTransaction {
+        val old = dao.vessel(vessel.id)
+        if (old == null) return@withWriteTransaction dao.putVessel(vessel.copy(id = 0, createdAt = now()))
+        val new = vessel.copy(createdAt = old.createdAt, gone = old.gone)
+        dao.putVessel(new)
+        dao.allTeas().forEach { tea -> tea.afterEdit(old, new).let { if (it != tea) dao.updateTea(it) } }
+        old.id
+    }
+
+    /** Картинка дорисовалась, когда экран посуды уже закрыт. [expected]: снимок, по которому рисовали. */
+    suspend fun setVesselArt(id: Long, art: String, expected: String?): Boolean = db.withWriteTransaction {
+        val vessel = dao.vessel(id)?.takeIf { it.shot == expected } ?: return@withWriteTransaction false
+        dao.putVessel(vessel.copy(art = art))
+        true
+    }
+
+    /** Убрать с полки. Чаи переходят на обычную посуду, дневник помнит, какая это была. */
+    suspend fun deleteVessel(id: Long) = db.withWriteTransaction {
+        val vessel = dao.vessel(id) ?: return@withWriteTransaction
+        dao.putVessel(vessel.copy(gone = true))
+        dao.allTeas().filter { it.ownVessel == id }.forEach { dao.updateTea(it.withoutOwn()) }
+    }
+
+    /** Заваривать этот чай в своей посуде. False: у чая нет времени для её способа. */
+    suspend fun setOwnVessel(teaId: Long, id: Long): Boolean = db.withWriteTransaction {
+        val tea = dao.tea(teaId)?.tea ?: return@withWriteTransaction false
+        val own = dao.vessel(id)?.takeIf { !it.gone && tea.hasTime(it.gongfu) } ?: return@withWriteTransaction false
+        dao.updateTea(tea.inOwn(own))
+        true
+    }
+
     /** Сколько воды наливали в такую посуду в последний раз: с этого начинает новый чай. */
     suspend fun usualVolumes(): Map<Vessel, Int> {
         val recent = dao.teas().first().map { it.tea }.sortedByDescending { it.lastBrewAt ?: it.createdAt }
-        return Vessel.entries.mapNotNull { vessel -> recent.firstOrNull { it.vessel == vessel }?.let { vessel to it.volume } }.toMap()
+        return Vessel.standard.mapNotNull { vessel -> recent.firstOrNull { it.vessel == vessel && it.ownVessel == null }?.let { vessel to it.volume } }.toMap()
     }
 
     /** Продавец с этого сайта, если отсюда уже покупали. */
     suspend fun shopAt(host: String): String? = dao.teas().first()
-        .filter { full -> full.tea.sources.any { hostOf(it) == host } }
+        .filter { full -> (full.tea.sources + full.packs.map { it.link }).any { hostOf(it) == host } }
         .mapNotNull { full -> full.packs.lastOrNull { it.shop.isNotBlank() } }
         .maxByOrNull { it.id }?.shop
 
-    suspend fun setVessel(id: Long, vessel: Vessel) = change(id) { dao.updateTea(it.tea.copy(vessel = vessel)) }
+    suspend fun setVessel(id: Long, vessel: Vessel) = change(id) { dao.updateTea(it.tea.inStandard(vessel)) }
 
     suspend fun setVolume(id: Long, volume: Int) = change(id) { dao.updateTea(it.tea.withVolume(volume)) }
 

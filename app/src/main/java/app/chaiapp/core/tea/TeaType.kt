@@ -30,11 +30,40 @@ enum class TeaType(val group: TeaGroup, val cake: Boolean, val scheme: Scheme) {
     Other(TeaGroup.Other, false, Scheme(90, 95, 0, 0, 0, emptyList(), emptyList(), 5.0, 0.9)),
 }
 
-/** [step]: на сколько миллилитров меняют объём кнопки «−» и «+». */
+/**
+ * По чему чай помнит граммы и время: посуда вместе со способом. [step]: на сколько миллилитров меняют объём кнопки «−» и «+».
+ * Обычная посуда только в [standard]; остальные нужны своей посуде, в которой заваривают гунфу.
+ */
 enum class Vessel(val gongfu: Boolean, val step: Int, val defaultVolume: Int) {
     Gaiwan(true, 10, 100),
     Yixing(true, 10, 120),
     Western(false, 50, 400),
+    PorcelainGongfu(true, 10, 150),
+    GlassGongfu(true, 10, 150),
+    MugGongfu(true, 10, 150);
+
+    companion object {
+        val standard = listOf(Gaiwan, Yixing, Western)
+    }
+}
+
+/** Вид своей посуды: от него готовый рисунок, обычный способ и объём. */
+enum class VesselKind(val gongfu: Boolean, val volume: Int) {
+    Gaiwan(true, 100),
+    Yixing(true, 120),
+    Porcelain(false, 400),
+    Glass(false, 400),
+    Mug(false, 300);
+
+    /** Граммы и время помнятся по виду: новая гайвань сразу берёт их от прежней. */
+    fun memory(gongfu: Boolean): Vessel = when {
+        !gongfu -> Vessel.Western
+        this == Gaiwan -> Vessel.Gaiwan
+        this == Yixing -> Vessel.Yixing
+        this == Porcelain -> Vessel.PorcelainGongfu
+        this == Glass -> Vessel.GlassGongfu
+        else -> Vessel.MugGongfu
+    }
 }
 
 /** Старинные имена кипятка: от мелких пузырьков до бурного кипения. */

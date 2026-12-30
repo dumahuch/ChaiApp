@@ -15,7 +15,7 @@ enum class TourChapter(val title: Int) {
 }
 
 /** Какой экран с примером стоит под подсказкой. */
-enum class TourScene { Shelf, Form, Ask, Check, Card, CardVessel, CardTuned, Timer, TimerRest, Rate, Diary, Record, History, Settings, Helper }
+enum class TourScene { Shelf, Vessels, Form, Ask, Check, Card, CardVessel, CardTuned, Timer, TimerRest, Rate, Diary, Record, History, Settings, Helper }
 
 /**
  * Одна подсказка. [targets]: метки частей, которые окажутся в окне, сверху вниз.
@@ -44,6 +44,7 @@ fun tourSteps(pets: Boolean): List<TourStep> = with(TourChapter.entries) {
     listOf(
         step(shelf, TourScene.Shelf, R.string.tour_shelf1, R.string.tour_shelf1_text, "tea-1"),
         step(shelf, TourScene.Shelf, R.string.tour_shelf2, R.string.tour_shelf2_text, "filters"),
+        step(shelf, TourScene.Vessels, R.string.tour_shelf4, R.string.tour_shelf4_text, "vessel-1", "vessel-2"),
         step(shelf, TourScene.Shelf, R.string.tour_shelf3, R.string.tour_shelf3_text, "go"),
         step(new, TourScene.Shelf, R.string.tour_new1, R.string.tour_new1_text, "add"),
         step(new, TourScene.Form, R.string.tour_new2, R.string.tour_new2_text, "form-name", "form-type"),

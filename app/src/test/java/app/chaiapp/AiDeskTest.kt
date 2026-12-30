@@ -2,6 +2,10 @@ package app.chaiapp
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import androidx.room3.Room
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.test.core.app.ApplicationProvider
@@ -11,14 +15,19 @@ import app.chaiapp.core.ai.AiService
 import app.chaiapp.core.ai.CardRequest
 import app.chaiapp.core.ai.PictureRequest
 import app.chaiapp.core.ai.TeaAnswer
+import app.chaiapp.core.ai.VesselRequest
 import app.chaiapp.core.data.AiPay
 import app.chaiapp.core.data.ChaiDatabase
+import app.chaiapp.core.data.OwnVessel
 import app.chaiapp.core.data.PhotoStore
 import app.chaiapp.core.data.PictureKind
 import app.chaiapp.core.data.TeaRepository
+import app.chaiapp.core.data.VesselPick
+import app.chaiapp.core.data.isCutout
 import app.chaiapp.core.secure.KeyVault
 import app.chaiapp.core.tea.NumbersFrom
 import app.chaiapp.core.tea.TeaType
+import app.chaiapp.core.tea.VesselKind
 import app.chaiapp.feature.ai.AiDesk
 import app.chaiapp.feature.ai.AiGate
 import app.chaiapp.feature.ai.AiKeeper
@@ -87,7 +96,24 @@ class FakeAi : AiService {
         return picture.await()
     }
 
+    override val vesselPrice = 41_000L
+
+    @Volatile var lastVessel: VesselRequest? = null
+
+    override suspend fun vessel(key: String, request: VesselRequest): AiResult<ByteArray> {
+        lastVessel = request
+        pictures.incrementAndGet()
+        return picture.await()
+    }
+
     companion object {
+        /** Предмет посередине прозрачной картинки. */
+        fun cutout(): ByteArray = ByteArrayOutputStream().also { out ->
+            val bitmap = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
+            Canvas(bitmap).drawOval(60f, 80f, 140f, 160f, Paint().apply { color = Color.rgb(90, 140, 120) })
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }.toByteArray()
+
         val ANSWER = TeaAnswer(
             name = "Дянь Хун", type = TeaType.Red, region = "Юньнань", taste = listOf("Мёд"), waterMin = 90, waterMax = 95, rinses = 1, rinseSec = 5,
             gongfu = listOf(10, 10, 15), gongfuRatio = 5.0, western = listOf(180), westernRatio = 0.9, from = NumbersFrom.Knowledge,
@@ -328,6 +354,50 @@ class AiDeskTest {
         val done = state(AiTarget.Card(teaId)) { it is AskState.Done } as AskState.Done
         assertEquals("Мёд", form.refilled(done.answer, AnswerWords({ "" }, { "" }, { "$it" }))[Field.Taste])
         assertNull("фото для этого не нужны", ai.lastCard!!.pack)
+    }
+
+    private fun vessel(shot: String) = OwnVessel(name = "Селадон", kind = VesselKind.Gaiwan, gongfu = true, volume = 110, pick = VesselPick.Art, shot = shot)
+
+    /** Посуду сохранили и ушли, пока ИИ рисует: рисунок находит её сам. */
+    @Test
+    fun drawingFindsTheSavedVessel() = runBlocking<Unit> {
+        val shot = photos.store(FakeAi.jpeg())!!
+        val fresh = AiTarget.NewVessel(77)
+        desk.edit(fresh, open = true)
+        assertEquals(AiGate.Open, desk.drawVessel(fresh, VesselKind.Gaiwan, shot, byteArrayOf(1)))
+        until("запрос ушёл") { ai.pictures.get() == 1 }
+        assertEquals("списано до ответа", 3_959_000L, money().balance)
+        assertEquals("второе касание", AiGate.Open, desk.drawVessel(fresh, VesselKind.Gaiwan, shot, byteArrayOf(1)))
+
+        val id = repository.saveVessel(vessel(shot))
+        desk.moved(fresh, AiTarget.Vessel(id))
+        desk.edit(fresh, open = false)
+        assertTrue(AiTarget.Vessel(id) in desk.drawing.value)
+        ai.picture.complete(AiResult.Ok(FakeAi.cutout(), 38_000))
+        until("рисунок у посуды") { repository.vessel(id)!!.art != null }
+        assertEquals(1, ai.pictures.get())
+        assertEquals(3_962_000L, money().balance)
+        val art = repository.vessel(id)!!.picture!!
+        assertTrue("фон прозрачный", isCutout(art))
+        val drawn = BitmapFactory.decodeFile(photos.file(art).path)
+        assertEquals("пустые поля обрезаны", 80 to 80, drawn.width to drawn.height)
+        assertTrue(drawn.hasAlpha())
+    }
+
+    @Test
+    fun drawingOfTheOldPhotoIsNotPutOnTheNewOne() = runBlocking<Unit> {
+        val shot = photos.store(FakeAi.jpeg())!!
+        val id = repository.saveVessel(vessel(shot))
+        desk.drawVessel(AiTarget.Vessel(id), VesselKind.Gaiwan, shot, byteArrayOf(1))
+        until("запрос ушёл") { ai.pictures.get() == 1 }
+        repository.saveVessel(repository.vessel(id)!!.copy(shot = "other.jpg"))
+        ai.picture.complete(AiResult.Ok(FakeAi.jpeg(), 38_000))
+        until("дорисовано") { held.get() == 0 }
+        assertNull(repository.vessel(id)!!.art)
+        // Снимок пропал: платный запрос не уходит
+        photos.file(shot).delete()
+        desk.drawVessel(AiTarget.Vessel(id), VesselKind.Gaiwan, shot, byteArrayOf(1))
+        assertEquals(1, ai.pictures.get())
     }
 
     @Test

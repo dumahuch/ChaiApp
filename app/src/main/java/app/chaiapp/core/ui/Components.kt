@@ -175,11 +175,11 @@ fun Lead(text: String, modifier: Modifier = Modifier) {
 
 /**
  * Слова в ряд, выбранное подчёркнуто: разделы полки, порядок, способ, картинка.
- * [scroll]: ряд листается и тает у правого края; иначе переносится на вторую строку.
+ * [scroll]: ряд листается и тает у правого края; иначе переносится на вторую строку. [title]: крупно, это заголовок полки.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun <T> Words(items: List<Pair<T, String>>, selected: T, label: String, onPick: (T) -> Unit, modifier: Modifier = Modifier, scroll: Boolean = false) {
+fun <T> Words(items: List<Pair<T, String>>, selected: T, label: String, onPick: (T) -> Unit, modifier: Modifier = Modifier, scroll: Boolean = false, title: Boolean = false) {
     val named = modifier.semantics { contentDescription = label }.selectableGroup()
     if (scroll) {
         Row(
@@ -187,14 +187,14 @@ fun <T> Words(items: List<Pair<T, String>>, selected: T, label: String, onPick: 
             horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s6),
         ) { items.forEach { (value, text) -> Word(text, value == selected) { onPick(value) } } }
     } else {
-        FlowRow(named, horizontalArrangement = Arrangement.spacedBy(ChaiSpace.s6)) {
-            items.forEach { (value, text) -> Word(text, value == selected) { onPick(value) } }
+        FlowRow(named, horizontalArrangement = Arrangement.spacedBy(if (title) ChaiSpace.s4 else ChaiSpace.s6)) {
+            items.forEach { (value, text) -> Word(text, value == selected, title) { onPick(value) } }
         }
     }
 }
 
 @Composable
-private fun Word(text: String, selected: Boolean, onClick: () -> Unit) {
+private fun Word(text: String, selected: Boolean, title: Boolean = false, onClick: () -> Unit) {
     Box(
         Modifier
             .heightIn(min = ChaiSize.touch)
@@ -208,7 +208,7 @@ private fun Word(text: String, selected: Boolean, onClick: () -> Unit) {
         }
         Text(
             text,
-            style = if (selected) ChaiType.strong else ChaiType.body,
+            style = if (title) ChaiType.display else if (selected) ChaiType.strong else ChaiType.body,
             color = if (selected) ChaiColors.ink else ChaiColors.inkSoft,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

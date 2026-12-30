@@ -49,11 +49,13 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.chaiapp.R
 import app.chaiapp.close
+import app.chaiapp.core.data.OwnVessel
 import app.chaiapp.core.data.Pack
 import app.chaiapp.core.data.PictureKind
 import app.chaiapp.core.data.Tea
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.tea.Vessel
+import app.chaiapp.core.tea.VesselKind
 import app.chaiapp.core.tea.hostOf
 import app.chaiapp.core.tea.infusions
 import app.chaiapp.core.tea.volume
@@ -79,10 +81,13 @@ import app.chaiapp.core.ui.FieldPair
 import app.chaiapp.core.ui.FoldRow
 import app.chaiapp.core.ui.FormPage
 import app.chaiapp.core.ui.Keys
+import app.chaiapp.core.ui.KindSheet
+import app.chaiapp.core.ui.LinkField
 import app.chaiapp.core.ui.LocalPets
 import app.chaiapp.core.ui.MoreNote
 import app.chaiapp.core.ui.NumberAsk
 import app.chaiapp.core.ui.NumberSheet
+import app.chaiapp.core.ui.OwnVesselActions
 import app.chaiapp.core.ui.PageTitle
 import app.chaiapp.core.ui.Pet
 import app.chaiapp.core.ui.PhotoBehind
@@ -109,6 +114,7 @@ import app.chaiapp.core.ui.readyPhoto
 import app.chaiapp.core.ui.secondsText
 import app.chaiapp.core.ui.topLine
 import app.chaiapp.core.ui.tourAnchor
+import app.chaiapp.core.ui.vesselName
 import app.chaiapp.feature.card.volumeAsk
 import app.chaiapp.open
 import java.io.File
@@ -121,6 +127,9 @@ class FormActions(
     val onType: (TeaType) -> Unit = {},
     val onRinses: (Int) -> Unit = {},
     val onVessel: (Vessel) -> Unit = {},
+    val onOwnVessel: (OwnVessel) -> Unit = {},
+    val onNewVessel: (VesselKind) -> Unit = {},
+    val onPasteLink: () -> Unit = {},
     val onStepVolume: (Int) -> Unit = {},
     val onVolume: (Int) -> Unit = {},
     /** Число поля целиком и на шаг. */
@@ -150,11 +159,11 @@ class FormActions(
 /** Что умеет ИИ на этой форме. [connected]: подключён и включён. */
 data class FormAi(val connected: Boolean = false, val draws: Boolean = false, val drawing: Boolean = false)
 
-private enum class FormSheet { Type, Photo, Draw, DrawPack, DrawTea, Vessel, Volume, Number, Infusion, Taste }
+private enum class FormSheet { Type, Photo, Draw, DrawPack, DrawTea, Vessel, Kind, Volume, Number, Infusion, Taste }
 
 /** Поля, спрятанные в сложенных листах: перед переходом к ним лист раскрывается. */
 private val aboutFields = setOf(Field.Taste, Field.Region, Field.Processing, Field.BestVessel, Field.Harvest)
-private val purchaseFields = setOf(Field.PackGrams, Field.Left, Field.Price, Field.Shop)
+private val purchaseFields = setOf(Field.PackGrams, Field.Left, Field.Price, Field.Shop, Field.Link)
 
 /** Одна форма на всё: новый чай, ответ ИИ, правка. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -260,8 +269,8 @@ fun FormScreen(
             )
             if (type != null) {
                 ChaiRow(
-                    stringResource(R.string.vessel_plan), caption = advice(form)?.takeIf { !form[Field.BestVessel].equals(stringResource(form.shownVessel.label), ignoreCase = true) }, value = stringResource(form.shownVessel.label),
-                    picture = { VesselPicture(form.shownVessel) }, onClick = { open(FormSheet.Vessel) },
+                    stringResource(R.string.vessel_plan), caption = advice(form)?.takeIf { !form[Field.BestVessel].equals(stringResource(form.shownVessel.label), ignoreCase = true) }, value = vesselName(form.shownVessel, form.shownOwn),
+                    picture = { VesselPicture(form.shownVessel, form.shownOwn) }, onClick = { open(FormSheet.Vessel) },
                 )
                 StepRow(
                     stringResource(R.string.volume), stringResource(R.string.millilitres, form.volume),
@@ -334,6 +343,11 @@ fun FormScreen(
                             actions.onValue(Field.Shop, it)
                         }
                     }
+                    LinkField(
+                        stringResource(R.string.shop_page), form[Field.Link], { actions.onValue(Field.Link, it) }, actions.onPasteLink,
+                        placeholder = stringResource(R.string.shop_page_hint), error = form.errors[Field.Link]?.let { stringResource(it.text) },
+                        focus = focus.getValue(Field.Link), onLeave = { actions.onLeave(Field.Link) },
+                    )
                 }
             }
         }
@@ -390,11 +404,30 @@ fun FormScreen(
                 ActionRow(R.drawable.ic_picture, stringResource(R.string.photo_pick), closing { actions.onDrawGallery(kind) })
             }
             FormSheet.Vessel -> {
-                VesselSheet(stringResource(R.string.vessel_plan), form.vessels, form.shownVessel, advice(form)) {
+                VesselSheet(
+                    stringResource(R.string.vessel_plan), form.vessels, form.shownVessel, form.shownOwn, advice(form),
+                    OwnVesselActions(
+                        onPick = {
+                            close()
+                            western = null
+                            actions.onOwnVessel(it)
+                        },
+                        onNoTime = {
+                            close()
+                            actions.onOwnVessel(it)
+                            target = if (it.gongfu) Field.Gongfu else Field.Western
+                        },
+                        onAdd = { sheet = FormSheet.Kind },
+                    ),
+                ) {
                     close()
                     western = null
                     actions.onVessel(it)
                 }
+            }
+            FormSheet.Kind -> KindSheet(stringResource(R.string.vessel_kind_new), null) {
+                close()
+                actions.onNewVessel(it)
             }
             FormSheet.Volume -> {
                 NumberSheet(volumeAsk(form.volume)) {

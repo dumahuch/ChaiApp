@@ -17,6 +17,7 @@ import app.chaiapp.ChaiApplication
 import app.chaiapp.FORM
 import app.chaiapp.chai
 import app.chaiapp.core.data.Draft
+import app.chaiapp.core.data.OwnVessel
 import app.chaiapp.core.data.Pack
 import app.chaiapp.core.data.PictureKind
 import app.chaiapp.core.data.Tea
@@ -55,6 +56,11 @@ class FormViewModel(private val app: Application, private val repository: TeaRep
     private val teaId = saved.get<String>("tea")?.toLongOrNull()
     private val draftId = saved.get<String>("draft")?.toLongOrNull()
 
+    /** Открыли, чтобы вписать время для этой своей посуды. */
+    private val forVessel = saved.get<String>("vessel")?.toLongOrNull()
+
+    /** Своя посуда, недавние первыми. */
+
     /** Null: карточка или черновик ещё читаются. */
     var form by mutableStateOf<FormState?>(null)
         private set
@@ -90,7 +96,7 @@ class FormViewModel(private val app: Application, private val repository: TeaRep
         private set
 
     init {
-        teaId?.let { desk.edit(it, open = true) }
+        teaId?.let { desk.edit(AiTarget.Card(it), open = true) }
         if (draftId != null) desk.clear(AiTarget.Draft(draftId))
         viewModelScope.launch {
             desk.drawn.filter { it.target == target }.collect { drawn ->
@@ -112,14 +118,23 @@ class FormViewModel(private val app: Application, private val repository: TeaRep
         val kept = saved.get<String>(FORM)?.let(FormState::fromJson)
         if (kept != null) {
             form = kept.copy(draftId = draftId)
+            viewModelScope.launch { repository.vessels.first().let { all -> form = form?.withDishes(all) } }
         } else {
             viewModelScope.launch {
                 val read = when {
-                    teaId != null -> repository.tea(teaId)?.takeIf { !it.isGone }?.let { FormState.edit(it, ::number) }
-                    draftId != null -> repository.draft(draftId)?.let { FormState.fromJson(it.form) }?.copy(draftId = draftId)
-                    else -> FormState(sources = listOfNotNull(saved.get<String>("link")?.let(::linkIn)))
+                    teaId != null -> repository.tea(teaId)?.takeIf { !it.isGone }?.let { FormState.edit(it, ::number).withDishes(repository.vessels.first()) }
+                    draftId != null -> repository.draft(draftId)?.let { FormState.fromJson(it.form) }?.copy(draftId = draftId)?.withDishes(repository.vessels.first())
+                    // Новая форма открывается сразу, посуда догонит: пока не выбран тип, её не видно
+                    else -> saved.get<String>("link")?.let(::linkIn).let { link ->
+                        FormState(sources = listOfNotNull(link), values = if (link == null) emptyMap() else mapOf(Field.Link to link))
+                    }
                 }
                 form = read
+                val own = forVessel?.let { repository.vessel(it) }?.takeIf { !it.gone }
+                if (read != null && own != null) {
+                    change { it.withOwn(own) }
+                    jumpTo = if (own.gongfu) Field.Gongfu else Field.Western
+                }
                 if (read == null) result = FormResult.Closed else prepare()
             }
         }
@@ -133,6 +148,7 @@ class FormViewModel(private val app: Application, private val repository: TeaRep
     /** Новый чай начинает с привычного объёма, а продавца с знакомого сайта вписывает приложение. Форма уже открыта и этого не ждёт. */
     private suspend fun prepare() {
         val site = form?.takeIf { !it.isEdit }?.let { it.sources.firstOrNull() ?: it.ask.link } ?: return
+        if (teaId == null && draftId == null) repository.vessels.first().let { all -> form = form?.withDishes(all) }
         val usual = repository.usualVolumes()
         val shop = if (site.isEmpty()) null else repository.shopAt(hostOf(site))
         form = form?.let {
@@ -192,11 +208,35 @@ class FormViewModel(private val app: Application, private val repository: TeaRep
     }
 
     fun setValue(field: Field, value: String) = change { it.with(field, value) }
+
+    /** Ссылку вставили кнопкой: знакомый сайт сразу подскажет продавца. */
+    fun setLink(link: String) {
+        setValue(Field.Link, link)
+        leave(Field.Link)
+        viewModelScope.launch {
+            val shop = repository.shopAt(hostOf(link)) ?: return@launch
+            if (form?.get(Field.Shop)?.isBlank() == true) setValue(Field.Shop, shop)
+        }
+    }
+
     fun leave(field: Field) = change { it.checked(field) }
     fun setType(type: TeaType) = change { it.withType(type, ::number) }
     fun setVessel(vessel: Vessel) = change { it.withVessel(vessel) }
+    fun setOwnVessel(own: OwnVessel) = change { it.withOwn(own) }
+
+    /** Посуду добавили прямо из формы: она сразу и выбрана, если для неё есть время. */
+    fun vesselAdded(id: Long, onDone: (picked: Boolean) -> Unit) {
+        viewModelScope.launch {
+            val own = repository.vessel(id) ?: return@launch
+            snapshotFlow { form }.first { it != null }
+            val fits = form?.fits(own.gongfu) == true
+            if (fits) setOwnVessel(own)
+            onDone(fits)
+        }
+    }
+
     fun setVolume(ml: Int) = change { it.withVolume(ml) }
-    fun stepVolume(direction: Int) = change { it.withVolume(it.volume + direction * it.shownVessel.step) }
+    fun stepVolume(direction: Int) = change { it.withVolume(it.volume + direction * it.step) }
     fun setNumber(field: Field, value: Double) = change { it.withNumber(field, value, ::number) }
     fun step(field: Field, direction: Int) = change { it.stepped(field, direction, ::number) }
     fun setInfusion(field: Field, index: Int, seconds: Int) = change { it.withInfusion(field, index, seconds) }
@@ -268,7 +308,7 @@ class FormViewModel(private val app: Application, private val repository: TeaRep
     }
 
     override fun onCleared() {
-        teaId?.let { desk.edit(it, open = false) }
+        teaId?.let { desk.edit(AiTarget.Card(it), open = false) }
     }
 
     companion object {

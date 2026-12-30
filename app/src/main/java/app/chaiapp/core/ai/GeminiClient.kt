@@ -44,11 +44,16 @@ class GeminiClient(private val base: String = BASE, private val now: () -> Long 
         return if (answer.isUseless && request.name.isBlank()) AiResult.Failed(AiError.Unreadable, cost) else AiResult.Ok(answer, cost)
     }
 
-    override suspend fun picture(key: String, request: PictureRequest): AiResult<ByteArray> {
-        val reply = send("$base/interactions", key, pictureBody(request))
+    override val vesselPrice get() = AiPrices.pictureGuess(2)
+
+    override suspend fun picture(key: String, request: PictureRequest) = paint(key, pictureBody(request))
+
+    override suspend fun vessel(key: String, request: VesselRequest) = paint(key, vesselBody(request))
+
+    private suspend fun paint(key: String, body: JSONObject): AiResult<ByteArray> {
+        val reply = send("$base/interactions", key, body)
         if (reply is Reply.Problem) return reply.failed()
-        val body = (reply as Reply.Text).body
-        val output = Output.of(body) ?: return AiResult.Failed(AiError.Answer, null)
+        val output = Output.of((reply as Reply.Text).body) ?: return AiResult.Failed(AiError.Answer, null)
         val picture = output.image
         // Картинки нет: оплачены только слова
         if (picture == null) return AiResult.Failed(AiError.Answer, AiPrices.picture(output.input, output.words, 0), output.text.take(DETAIL_LIMIT))
@@ -152,13 +157,13 @@ class GeminiClient(private val base: String = BASE, private val now: () -> Long 
         private const val DETAIL_LIMIT = 500
 
         private fun words(text: String) = JSONObject().put("type", "text").put("text", text)
-        private fun photo(bytes: ByteArray) =
-            JSONObject().put("type", "image").put("mime_type", "image/jpeg").put("data", Base64.getEncoder().encodeToString(bytes))
+        private fun photo(bytes: ByteArray, type: String = "image/jpeg") =
+            JSONObject().put("type", "image").put("mime_type", type).put("data", Base64.getEncoder().encodeToString(bytes))
 
         fun cardBody(model: String, request: CardRequest): JSONObject = JSONObject()
             .put("model", model)
             .put("system_instruction", cardInstruction(request.language))
-            .put("input", JSONArray(listOfNotNull(words(cardMessage(request)), request.pack?.let(::photo), request.tea?.let(::photo))))
+            .put("input", JSONArray(listOfNotNull(words(cardMessage(request)), request.pack?.let { photo(it) }, request.tea?.let { photo(it) })))
             .put("store", false)
             .put("response_format", JSONObject().put("type", "text").put("mime_type", "application/json").put("schema", cardSchema()))
             .put("generation_config", JSONObject().put("thinking_level", "low").put("max_output_tokens", 8192))
@@ -166,9 +171,19 @@ class GeminiClient(private val base: String = BASE, private val now: () -> Long 
 
         fun pictureBody(request: PictureRequest): JSONObject = JSONObject()
             .put("model", PICTURE_MODEL)
-            .put("input", JSONArray(listOfNotNull(words(pictureInstruction(request)), request.pack?.let(::photo), request.tea?.let(::photo))))
+            .put("input", JSONArray(listOfNotNull(words(pictureInstruction(request)), request.pack?.let { photo(it) }, request.tea?.let { photo(it) })))
             .put("store", false)
             .put("response_format", JSONObject().put("type", "image").put("mime_type", "image/jpeg").put("aspect_ratio", "4:3").put("image_size", "1K"))
+
+        /** Прозрачный фон Google отдаёт только в PNG. */
+        fun vesselBody(request: VesselRequest): JSONObject = JSONObject()
+            .put("model", PICTURE_MODEL)
+            .put("input", JSONArray(listOf(words(vesselInstruction(request.kind)), photo(request.photo), photo(request.sample, "image/webp"))))
+            .put("store", false)
+            .put(
+                "response_format",
+                JSONObject().put("type", "image").put("mime_type", "image/png").put("background", "transparent").put("aspect_ratio", "1:1").put("image_size", "1K"),
+            )
 
         fun errorFor(code: Int, body: String): AiError {
             val text = body.lowercase()

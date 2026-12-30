@@ -242,7 +242,7 @@ fun TimerScreen(session: BrewSession, tea: Tea, now: () -> Long, actions: TimerA
 private fun Head(session: BrewSession, tea: Tea) {
     Column(Modifier.fillMaxWidth().padding(top = ChaiSpace.s2)) {
         Text(tea.name, style = ChaiType.title.copy(hyphens = Hyphens.Auto), color = ChaiColors.ink, modifier = Modifier.semantics { heading() })
-        val vessel = vesselText(session.vessel, session.volume)
+        val vessel = vesselText(session.vessel, session.volume, session.ownVessel)
         Text(session.grams?.let { stringResource(R.string.dotted, vessel, gramsText(it)) } ?: vessel, style = ChaiType.caption, color = ChaiColors.inkSoft)
         Text(tip(session, tea), style = ChaiType.caption, color = ChaiColors.inkSoft)
     }

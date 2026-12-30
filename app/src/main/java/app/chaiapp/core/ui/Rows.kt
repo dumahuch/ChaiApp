@@ -233,12 +233,19 @@ fun PickRow(title: String, selected: Boolean, onClick: () -> Unit, caption: Stri
     )
 }
 
-/** Строка со значком слева: действие в шторке. */
+/** Строка со значком слева: действие в шторке. [iconRoom]: сколько места под значок, чтобы название встало вровень с соседними. */
 @Composable
-fun ActionRow(icon: Int, title: String, onClick: () -> Unit, first: Boolean = false, caption: String? = null) {
+fun ActionRow(icon: Int, title: String, onClick: () -> Unit, first: Boolean = false, caption: String? = null, iconRoom: Dp = ChaiSize.icon) =
+    PictureRow(title, onClick, first, caption) {
+        Box(Modifier.width(iconRoom), contentAlignment = Alignment.Center) { Icon(painterResource(icon), null, Modifier.size(ChaiSize.icon), tint = ChaiColors.ink) }
+    }
+
+/** То же с рисунком вместо значка. */
+@Composable
+fun PictureRow(title: String, onClick: () -> Unit, first: Boolean = false, caption: String? = null, picture: @Composable () -> Unit) {
     SplitRow(
         modifier = Modifier.rowFrame(first).clickable(role = Role.Button, onClick = onClick).rowSize(),
-        left = { WithPicture({ Icon(painterResource(icon), null, Modifier.size(ChaiSize.icon), tint = ChaiColors.ink) }, title, caption) },
+        left = { WithPicture(picture, title, caption) },
         right = { RowIcon(R.drawable.ic_chevron) },
     )
 }

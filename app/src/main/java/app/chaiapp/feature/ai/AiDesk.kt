@@ -6,12 +6,14 @@ import app.chaiapp.core.ai.AiService
 import app.chaiapp.core.ai.CardRequest
 import app.chaiapp.core.ai.PictureRequest
 import app.chaiapp.core.ai.TeaAnswer
+import app.chaiapp.core.ai.VesselRequest
 import app.chaiapp.core.data.AiPrefs
 import app.chaiapp.core.data.PictureKind
 import app.chaiapp.core.data.TeaRepository
 import app.chaiapp.core.secure.KeyVault
 import app.chaiapp.core.secure.cleanApiKey
 import app.chaiapp.core.tea.TeaType
+import app.chaiapp.core.tea.VesselKind
 import app.chaiapp.feature.form.AnswerWords
 import app.chaiapp.feature.form.Field
 import app.chaiapp.feature.form.FormState
@@ -35,6 +37,10 @@ import kotlinx.coroutines.withContext
 sealed interface AiTarget {
     data class Draft(val id: Long) : AiTarget
     data class Card(val teaId: Long) : AiTarget
+
+    /** Своя посуда: ещё не сохранённая, пока под временным номером, и та, что уже на полке. */
+    data class NewVessel(val token: Long) : AiTarget
+    data class Vessel(val id: Long) : AiTarget
 }
 
 /** Можно ли сейчас отправить запрос, и если нет, то почему. */
@@ -98,8 +104,8 @@ class AiDesk(
     private val drawnEvents = MutableSharedFlow<Drawn>(extraBufferCapacity = 8)
     val drawn = drawnEvents.asSharedFlow()
 
-    /** Карточки, открытые на правку: картинка для них идёт в форму, а не сразу в чай. */
-    private val editing = HashSet<Long>()
+    /** Карточки и посуда, открытые на правку: картинка для них идёт в форму, а не сразу в базу. */
+    private val editing = HashSet<AiTarget>()
 
     init {
         scope.launch { readKey() }
@@ -252,7 +258,26 @@ class AiDesk(
     }
 
     /** [before]: фото, которое стояло у чая: если его за это время сменили, картинка его не заменит. */
-    private suspend fun draw(target: AiTarget, request: PictureRequest, before: String?) {
+    private suspend fun draw(target: AiTarget, request: PictureRequest, before: String?) =
+        paint(target, service.guess(request), before, { service.picture(it, request) }, repository.photos::store)
+
+    /** Нарисовать посуду по её снимку [shot]. [sample]: готовый рисунок такого вида, образец манеры. */
+    suspend fun drawVessel(target: AiTarget, kind: VesselKind, shot: String, sample: ByteArray): AiGate = gateLock.withLock {
+        if (target in drawingTargets.value) return AiGate.Open
+        val gate = gate()
+        if (gate == AiGate.Open) {
+            val photo = repository.photos.read(shot)
+            if (photo == null) {
+                drawnEvents.emit(Drawn(target, null, AiError.Lost))
+            } else {
+                val request = VesselRequest(kind, photo, sample)
+                paint(target, service.vesselPrice, shot, { service.vessel(it, request) }, repository.photos::storeVessel)
+            }
+        }
+        gate
+    }
+
+    private suspend fun paint(target: AiTarget, guess: Long, before: String?, ask: suspend (String) -> AiResult<ByteArray>, store: suspend (ByteArray) -> String?) {
         val ai = repository.prefsNow().ai
         if (!ai.draw || ai.stopped(AiPrefs.monthOf(now()))) return
         val mine = Drawing(target)
@@ -264,9 +289,9 @@ class AiDesk(
         mine.job = kept {
             try {
                 val key = readKey() ?: return@kept
-                when (val result = paid(service.guess(request)) { service.picture(key, request) }) {
+                when (val result = paid(guess) { ask(key) }) {
                     is AiResult.Ok -> withContext(NonCancellable) {
-                        val name = repository.photos.store(result.value)
+                        val name = store(result.value)
                         val place = if (name == null) mine.target else place(mine, name, before)
                         drawnEvents.emit(Drawn(place, name, if (name == null) AiError.Answer else null))
                     }
@@ -294,8 +319,16 @@ class AiDesk(
                     delay(MOVE_WAIT_MS)
                 }
                 is AiTarget.Card -> {
-                    if (synchronized(editing) { target.teaId !in editing }) repository.setPhoto(target.teaId, photo, before)
+                    if (synchronized(editing) { target !in editing }) repository.setPhoto(target.teaId, photo, before)
                     return target
+                }
+                is AiTarget.Vessel -> {
+                    if (synchronized(editing) { target !in editing }) repository.setVesselArt(target.id, photo, before)
+                    return target
+                }
+                is AiTarget.NewVessel -> {
+                    if (synchronized(editing) { target in editing }) return target
+                    delay(MOVE_WAIT_MS)
                 }
             }
         }
@@ -307,15 +340,17 @@ class AiDesk(
 
     /** Черновик стал чаем. */
     fun moved(draftId: Long, teaId: Long) {
-        synchronized(pictures) {
-            pictures.filter { it.target == AiTarget.Draft(draftId) }.forEach { it.target = AiTarget.Card(teaId) }
-            showDrawing()
-        }
+        moved(AiTarget.Draft(draftId), AiTarget.Card(teaId))
         clear(AiTarget.Draft(draftId))
     }
 
-    fun edit(teaId: Long, open: Boolean) {
-        synchronized(editing) { if (open) editing += teaId else editing -= teaId }
+    fun moved(from: AiTarget, to: AiTarget) = synchronized(pictures) {
+        pictures.filter { it.target == from }.forEach { it.target = to }
+        showDrawing()
+    }
+
+    fun edit(target: AiTarget, open: Boolean) {
+        synchronized(editing) { if (open) editing += target else editing -= target }
     }
 
     private fun showDrawing() {

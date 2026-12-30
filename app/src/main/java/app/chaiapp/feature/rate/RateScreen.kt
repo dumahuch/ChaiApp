@@ -78,7 +78,7 @@ fun RateScreen(subject: RateSubject, rating: Int, note: String, canSave: Boolean
                 if (subject.grams > 0) stringResource(R.string.dotted, name, gramsText(subject.grams)) else name,
                 stringResource(
                     R.string.dotted,
-                    vesselText(subject.vessel, subject.volume),
+                    vesselText(subject.vessel, subject.volume, subject.ownVessel),
                     pluralStringResource(R.plurals.infusions, subject.infusions, subject.infusions),
                 ),
             ),

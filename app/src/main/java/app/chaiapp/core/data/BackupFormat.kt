@@ -2,14 +2,17 @@ package app.chaiapp.core.data
 
 import app.chaiapp.core.tea.NumbersFrom
 import app.chaiapp.core.tea.TeaType
+import app.chaiapp.core.tea.VOLUME_RANGE
 import app.chaiapp.core.tea.Vessel
+import app.chaiapp.core.tea.VesselKind
+import app.chaiapp.core.tea.linkOf
 import org.json.JSONArray
 import org.json.JSONObject
 
 /* Опись резервной копии: всё из базы одним текстом. Ключей ИИ здесь нет и быть не может: в базе их нет. */
 
-/** Растёт, когда старое приложение уже не сможет прочитать новую копию правильно. */
-const val BACKUP_FORMAT = 1
+/** Растёт, когда старое приложение уже не сможет прочитать новую копию правильно. 2: своя посуда и страница магазина. */
+const val BACKUP_FORMAT = 2
 
 private const val APP = "ChaiApp"
 private const val MAX_TEXT = 100_000
@@ -19,7 +22,7 @@ private const val MAX_LIST = 200
 private val TIMES = 0..253_402_300_799_999L
 
 /** Имя своего снимка. Всё прочее в копии не принимается: по имени строится путь к файлу. */
-val PHOTO_NAME = Regex("[A-Za-z0-9_-]{1,64}\\.jpg")
+val PHOTO_NAME = Regex("[A-Za-z0-9_-]{1,64}\\.(jpg|webp)")
 
 /** Копию сделала более новая версия приложения. */
 class NewerBackup : Exception()
@@ -37,7 +40,7 @@ fun draftPhotos(form: String): List<String> =
 
 /** Все снимки, на которые ссылается копия. */
 val Snapshot.photoNames: Set<String>
-    get() = (teas.mapNotNull { it.photo } + drafts.flatMap { draftPhotos(it.form) }).toSet()
+    get() = (teas.mapNotNull { it.photo } + vessels.flatMap { listOfNotNull(it.shot, it.art) } + drafts.flatMap { draftPhotos(it.form) }).toSet()
 
 fun Snapshot.toJson(createdAt: Long): String = JSONObject().apply {
     put("app", APP)
@@ -75,6 +78,20 @@ fun Snapshot.toJson(createdAt: Long): String = JSONObject().apply {
         tea.numbersFrom?.let { put("numbersFrom", it.name) }
         put("numbersEdited", tea.numbersEdited)
         put("sources", JSONArray(tea.sources))
+        tea.ownVessel?.let { put("ownVessel", it) }
+        put("ownVolumes", array(tea.ownVolumes.entries.toList()) { put("vessel", it.key).put("volume", it.value) })
+    })
+    put("vessels", array(vessels) { vessel ->
+        put("id", vessel.id)
+        put("name", vessel.name)
+        put("kind", vessel.kind.name)
+        put("gongfu", vessel.gongfu)
+        put("volume", vessel.volume)
+        put("createdAt", vessel.createdAt)
+        put("pick", vessel.pick.name)
+        vessel.shot?.let { put("shot", it) }
+        vessel.art?.let { put("art", it) }
+        put("gone", vessel.gone)
     })
     put("packs", array(packs) { pack ->
         put("id", pack.id)
@@ -85,6 +102,7 @@ fun Snapshot.toJson(createdAt: Long): String = JSONObject().apply {
         put("currency", pack.currency)
         put("harvest", pack.harvest)
         put("shop", pack.shop)
+        put("link", pack.link)
     })
     put("tweaks", array(tweaks) { tweak ->
         put("teaId", tweak.teaId)
@@ -104,6 +122,7 @@ fun Snapshot.toJson(createdAt: Long): String = JSONObject().apply {
         put("note", brew.note)
         put("auto", brew.auto)
         brew.taken?.let { put("taken", it) }
+        brew.ownVessel?.let { put("ownVessel", it) }
     })
     put("drafts", array(drafts) { draft ->
         put("id", draft.id)
@@ -171,6 +190,9 @@ private fun read(root: JSONObject) = Snapshot(
             numbersFrom = NumbersFrom.entries.firstOrNull { it.name == o.optString("numbersFrom") },
             numbersEdited = o.optBoolean("numbersEdited"),
             sources = if (o.has("sources")) o.texts("sources").filter { it.startsWith("https://") } else emptyList(),
+            // В копиях из 0.1 и 0.2 своей посуды нет
+            ownVessel = if (o.has("ownVessel")) o.getLong("ownVessel") else null,
+            ownVolumes = if (o.has("ownVolumes")) o.objects("ownVolumes") { it.getLong("vessel") to it.getInt("volume") }.toMap() else emptyMap(),
         )
     },
     packs = root.objects("packs") { o ->
@@ -183,6 +205,7 @@ private fun read(root: JSONObject) = Snapshot(
             currency = o.text("currency"),
             harvest = o.text("harvest"),
             shop = o.text("shop"),
+            link = linkOf(o.optString("link")).orEmpty(),
         )
     },
     tweaks = root.objects("tweaks") { o ->
@@ -201,6 +224,21 @@ private fun read(root: JSONObject) = Snapshot(
             note = o.text("note"),
             auto = o.getBoolean("auto"),
             taken = o.optionalNumber("taken"),
+            ownVessel = if (o.has("ownVessel")) o.getLong("ownVessel") else null,
+        )
+    },
+    vessels = if (!root.has("vessels")) emptyList() else root.objects("vessels") { o ->
+        OwnVessel(
+            id = o.getLong("id"),
+            name = o.text("name"),
+            kind = VesselKind.valueOf(o.getString("kind")),
+            gongfu = o.getBoolean("gongfu"),
+            volume = o.getInt("volume"),
+            createdAt = o.getLong("createdAt"),
+            pick = VesselPick.valueOf(o.getString("pick")),
+            shot = if (o.has("shot")) o.getString("shot") else null,
+            art = if (o.has("art")) o.getString("art") else null,
+            gone = o.getBoolean("gone"),
         )
     },
     drafts = root.objects("drafts") { o -> Draft(o.getLong("id"), o.getLong("savedAt"), o.text("form")) },
@@ -213,6 +251,12 @@ private fun check(snapshot: Snapshot) = with(snapshot) {
     unique(packs.map { it.id }, "пачки")
     unique(brews.map { it.id }, "записи")
     unique(drafts.map { it.id }, "черновики")
+    unique(vessels.map { it.id }, "посуда")
+    val dishes = vessels.associateBy { it.id }
+    need(teas.all { it.ownVessel == null || dishes[it.ownVessel]?.gone == false } && brews.all { it.ownVessel == null || it.ownVessel in dishes }) { "посуды нет" }
+    // Посуда для гунфу без своей посуды не бывает: рисовать и считать её нечем
+    need(teas.all { it.ownVessel != null || it.vessel in Vessel.standard }) { "посуда чая" }
+    need(vessels.all { it.volume in VOLUME_RANGE } && teas.all { tea -> tea.ownVolumes.values.all { it > 0 } }) { "объём посуды" }
     val known = teas.mapTo(HashSet()) { it.id }
     need(packs.all { it.teaId in known } && brews.all { it.teaId in known } && tweaks.all { it.teaId in known }) { "запись без чая" }
     need(tweaks.map { Triple(it.teaId, it.vessel, it.step) }.toSet().size == tweaks.size) { "повтор настройки чая" }

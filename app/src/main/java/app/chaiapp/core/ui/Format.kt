@@ -11,6 +11,7 @@ import app.chaiapp.core.tea.NumbersFrom
 import app.chaiapp.core.tea.TeaGroup
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.tea.Vessel
+import app.chaiapp.core.tea.VesselKind
 import app.chaiapp.core.tea.WaterStage
 import app.chaiapp.core.tea.averageRating
 import app.chaiapp.core.tea.grams
@@ -74,10 +75,10 @@ val Int.ratingWord: Int
         else -> R.string.rating_5
     }
 
-/** «Гайвань 100 мл». */
+/** «Гайвань 100 мл», а своя посуда по имени: «Селадон 110 мл». */
 @Composable
-fun vesselText(vessel: Vessel, volume: Int): String =
-    stringResource(R.string.vessel_and_volume, stringResource(vessel.label), stringResource(R.string.millilitres, volume))
+fun vesselText(vessel: Vessel, volume: Int, own: Long? = null): String =
+    stringResource(R.string.vessel_and_volume, vesselName(vessel, own), stringResource(R.string.millilitres, volume))
 
 @Composable
 fun waterText(tea: Tea): String =
@@ -161,6 +162,19 @@ val Vessel.label: Int
         Vessel.Gaiwan -> R.string.vessel_gaiwan
         Vessel.Yixing -> R.string.vessel_yixing
         Vessel.Western -> R.string.vessel_western
+        Vessel.PorcelainGongfu -> R.string.vessel_porcelain
+        Vessel.GlassGongfu -> R.string.vessel_glass
+        Vessel.MugGongfu -> R.string.vessel_mug
+    }
+
+@get:StringRes
+val VesselKind.label: Int
+    get() = when (this) {
+        VesselKind.Gaiwan -> R.string.vessel_gaiwan
+        VesselKind.Yixing -> R.string.vessel_yixing
+        VesselKind.Porcelain -> R.string.vessel_porcelain
+        VesselKind.Glass -> R.string.vessel_glass
+        VesselKind.Mug -> R.string.vessel_mug
     }
 
 @get:StringRes

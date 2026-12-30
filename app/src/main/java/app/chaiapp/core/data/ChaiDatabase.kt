@@ -16,6 +16,8 @@ import androidx.sqlite.driver.AndroidSQLiteDriver
 import app.chaiapp.core.tea.Vessel
 import kotlinx.coroutines.flow.Flow
 
+class VesselUse(val id: Long, val at: Long)
+
 @Dao
 interface TeaDao {
     @Transaction
@@ -104,8 +106,32 @@ interface TeaDao {
     @Query("DELETE FROM setting WHERE name = :name")
     suspend fun deleteSetting(name: String)
 
-    @Query("SELECT photo FROM tea WHERE photo IS NOT NULL")
+    /** Снимки, на которые ссылается база. У удалённой посуды тоже: её показывает дневник. */
+    @Query("SELECT photo FROM tea WHERE photo IS NOT NULL UNION SELECT shot FROM vessel WHERE shot IS NOT NULL UNION SELECT art FROM vessel WHERE art IS NOT NULL")
     suspend fun photos(): List<String>
+
+    @Query("SELECT * FROM vessel ORDER BY id")
+    fun vessels(): Flow<List<OwnVessel>>
+
+    @Query("SELECT * FROM vessel ORDER BY id")
+    suspend fun allVessels(): List<OwnVessel>
+
+    @Query("SELECT * FROM vessel WHERE id = :id")
+    suspend fun vessel(id: Long): OwnVessel?
+
+    @Upsert
+    suspend fun putVessel(vessel: OwnVessel): Long
+
+    @Query("DELETE FROM vessel")
+    suspend fun deleteAllVessels()
+
+    /** Когда в какой своей посуде заваривали в последний раз. */
+    @Query("SELECT ownVessel AS id, MAX(at) AS at FROM brew WHERE ownVessel IS NOT NULL GROUP BY ownVessel")
+    fun vesselUse(): Flow<List<VesselUse>>
+
+    @Transaction
+    @Query("SELECT * FROM brew WHERE ownVessel = :id ORDER BY at DESC")
+    fun brewsIn(id: Long): Flow<List<BrewFull>>
 
     @Query("SELECT form FROM draft")
     suspend fun draftForms(): List<String>
@@ -143,11 +169,12 @@ interface TeaDao {
  * намеренно не включено, приложение скорее упадёт на проверке, чем молча сотрёт дневник.
  */
 @Database(
-    entities = [Tea::class, Pack::class, Tweak::class, Brew::class, Draft::class, Setting::class],
-    version = 3,
+    entities = [Tea::class, Pack::class, Tweak::class, Brew::class, OwnVessel::class, Draft::class, Setting::class],
+    version = 4,
     // 2: у записи дневника появилось, сколько граммов ушло из остатка
     // 3: у чая появилось, откуда числа рецепта и сведения
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
+    // 4: своя посуда и страница магазина у пачки
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
 )
 @ColumnTypeConverters(Converters::class)
 abstract class ChaiDatabase : RoomDatabase() {

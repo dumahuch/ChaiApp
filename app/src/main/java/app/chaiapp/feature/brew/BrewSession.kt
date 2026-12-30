@@ -57,6 +57,8 @@ data class BrewSession(
     val teaName: String,
     val vessel: Vessel,
     val volume: Int,
+    /** Своя посуда; null: обычная. */
+    val ownVessel: Long? = null,
     /** Null: вес в рецепте не указан. */
     val grams: Double?,
     val steps: List<BrewStep>,
@@ -171,6 +173,7 @@ data class BrewSession(
         put("teaName", teaName)
         put("vessel", vessel.name)
         put("volume", volume)
+        ownVessel?.let { put("ownVessel", it) }
         grams?.let { put("grams", it) }
         put("at", at)
         put("phase", phase.name)
@@ -209,7 +212,7 @@ data class BrewSession(
         fun of(full: TeaFull, clock: BrewClock): BrewSession? {
             val steps = brewSteps(full)
             if (steps.none { it.kind == StepKind.Brew }) return null
-            return BrewSession(full.tea.id, full.tea.name, full.tea.vessel, full.tea.volume, full.grams, steps, touchedAt = clock.wall())
+            return BrewSession(full.tea.id, full.tea.name, full.tea.vessel, full.tea.volume, full.tea.ownVessel, full.grams, steps, touchedAt = clock.wall())
         }
 
         /**
@@ -228,7 +231,7 @@ data class BrewSession(
             }
             val before = brewSteps(then).filter { it.kind != StepKind.Brew }
             return BrewSession(
-                full.tea.id, full.tea.name, brew.vessel, brew.volume, brew.grams.takeIf { it > 0 }, before + brews,
+                full.tea.id, full.tea.name, brew.vessel, brew.volume, brew.ownVessel, brew.grams.takeIf { it > 0 }, before + brews,
                 touchedAt = clock.wall(), once = true,
             )
         }
@@ -244,6 +247,7 @@ data class BrewSession(
                 teaName = json.getString("teaName"),
                 vessel = Vessel.valueOf(json.getString("vessel")),
                 volume = json.getInt("volume"),
+                ownVessel = if (json.has("ownVessel")) json.getLong("ownVessel") else null,
                 grams = if (json.has("grams")) json.getDouble("grams") else null,
                 steps = (0 until list.length()).map { list.getJSONObject(it) }.map {
                     BrewStep(StepKind.valueOf(it.getString("kind")), it.getInt("seconds"), it.getInt("index"), it.getString("note"), it.getBoolean("extra"))
