@@ -6,7 +6,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /*
- * Промпты. Источник: claude/ai-info-prompt.md (версия 6) и claude/ai-photo-prompt.md (версия 8) в проекте.
+ * Промпты. Источник: docs/ai-info-prompt.md (версия 6) и docs/ai-photo-prompt.md (версия 8).
  * Меняешь здесь, меняй и там. Перед выпуском с новым промптом: контрольный набор на стенде.
  */
 

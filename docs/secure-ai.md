@@ -3,7 +3,7 @@
 - `core/secure/KeyVault.kt`: ключ шифруется ключом Android Keystore, файл в `noBackupFilesDir`; `cleanApiKey`
 - `core/ai/AiService.kt`: общий вход к сервису; экраны не знают, какой за ним стоит
 - `core/ai/GeminiClient.kt`: переходник к Google (Interactions API): карточка, картинка, бесплатная проверка ключа, разбор ошибок
-- `core/ai/Prompts.kt`: промпты и схема ответа; источник в проекте: `claude/ai-info-prompt.md`, `claude/ai-photo-prompt.md`
+- `core/ai/Prompts.kt`: промпты и схема ответа; источник: `docs/ai-info-prompt.md`, `docs/ai-photo-prompt.md`
 - `core/ai/TeaAnswer.kt`: ответ, проверенный поле за полем; не прошло одно, пустым остаётся только оно
 - `core/ai/AiPrices.kt`: цены Google, сверять перед выпуском
 - `core/data/AiPrefs.kt`: включено ли, способ оплаты, остаток, предел, траты месяца (в таблице `setting`, в копию не идут)
