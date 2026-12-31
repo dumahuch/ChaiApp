@@ -1,0 +1,70 @@
+name: Выпуск
+
+# Только по кнопке «Run workflow». Ключ и пароль лежат в секретах репозитория и видны одному шагу подписи
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+
+jobs:
+  release:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Версия
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then echo "::error::Выпуск только из ветки main"; exit 1; fi
+          VERSION=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "::error::Версия $VERSION уже выпущена. Подними номер в app/build.gradle.kts"; exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('gradle/libs.versions.toml') }}
+
+      - name: Тесты, проверка кода, выпускная сборка
+        run: ./gradlew testDebugUnitTest lintDebug assembleRelease --console=plain
+
+      - name: Подпись и проверка отпечатка
+        env:
+          KEY: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          PASS: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEY" ] || [ -z "$PASS" ]; then echo "::error::Нет секретов RELEASE_KEYSTORE_BASE64 и RELEASE_KEY_PASSWORD"; exit 1; fi
+          TOOLS="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          APK="ChaiApp-$VERSION.apk"
+          trap 'rm -f "$RUNNER_TEMP/release.keystore"' EXIT
+          echo "$KEY" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/release.keystore"
+          "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/release.keystore" --ks-key-alias chaiapp --ks-pass env:PASS \
+            --v4-signing-enabled false --out "$APK" app/build/outputs/apk/release/app-release-unsigned.apk
+          DIGEST=$("$TOOLS/apksigner" verify --print-certs "$APK" | grep -m1 'certificate SHA-256 digest' | awk '{print $NF}')
+          if [ "$DIGEST" != "$(head -1 tools/release-cert.txt | tr -d '[:space:]')" ]; then
+            echo "::error::Это другой ключ: обновление с ним не установится"; exit 1
+          fi
+
+      - name: Выпуск
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v$VERSION" "ChaiApp-$VERSION.apk" --title "ChaiApp $VERSION" --notes "" --target "$GITHUB_SHA" --latest

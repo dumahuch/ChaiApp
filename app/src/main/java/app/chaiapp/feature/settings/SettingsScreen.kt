@@ -33,6 +33,8 @@ import app.chaiapp.core.ui.moneyText
 import app.chaiapp.core.ui.tourAnchor
 import app.chaiapp.feature.ai.AiUi
 import app.chaiapp.feature.tour.TourChapter
+import app.chaiapp.feature.update.UpdateState
+import app.chaiapp.feature.update.updateValue
 
 class SettingsActions(
     val onSound: (TimerSound) -> Unit = {},
@@ -46,6 +48,7 @@ class SettingsActions(
     /** Только в отладочной сборке: экран с образцами. */
     val onStand: (() -> Unit)? = null,
     val onAi: () -> Unit = {},
+    val onUpdate: () -> Unit = {},
 )
 
 private class SoundText(val name: Int, val note: Int)
@@ -69,9 +72,9 @@ private val currencies = listOf(
 
 private enum class SettingsSheet { Sound, Currency, Icon, Tour }
 
-/** [copied]: когда сохранена последняя копия, уже словами. */
+/** [copied]: когда сохранена последняя копия, уже словами. [update] null: пробная сборка, строки обновления нет. */
 @Composable
-fun SettingsScreen(prefs: Prefs, copied: String?, actions: SettingsActions, icon: AppIcon = AppIcon.Cat, ai: AiUi? = null) {
+fun SettingsScreen(prefs: Prefs, copied: String?, actions: SettingsActions, icon: AppIcon = AppIcon.Cat, ai: AiUi? = null, update: UpdateState? = null, version: String = "") {
     var sheet by rememberSaveable { mutableStateOf<SettingsSheet?>(null) }
     ScreenList {
         item("title") { ScreenTitle(stringResource(R.string.settings_title)) }
@@ -108,6 +111,9 @@ fun SettingsScreen(prefs: Prefs, copied: String?, actions: SettingsActions, icon
                     value = stringResource(icon.title),
                     picture = { IconPicture(icon, ChaiSize.iconRow) },
                 ) { sheet = SettingsSheet.Icon }
+                if (update != null) {
+                    ChaiRow(stringResource(R.string.update_row), caption = stringResource(R.string.update_current, version), value = updateValue(update), onClick = actions.onUpdate)
+                }
             }
         }
         item("explain") {

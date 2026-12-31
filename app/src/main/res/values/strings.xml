@@ -920,4 +920,22 @@
 
     <string name="tour_shelf4">Teaware lives next door</string>
     <string name="tour_shelf4_text">Add your gaiwan or teapot once, with its volume. Then pick it on a tea card and the grams will fit it.</string>
+
+    <string name="update_row">Update</string>
+    <string name="update_current">Version %1$s installed</string>
+    <string name="update_check">Check</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_latest">Up to date</string>
+    <string name="update_no_net">No connection</string>
+    <string name="update_found">%1$s is out</string>
+    <string name="update_title">Version %1$s is out</string>
+    <string name="update_text">%1$d MB to download. Your teas, diary and settings stay put.</string>
+    <string name="update_loading">%1$d%% downloaded</string>
+    <string name="update_ready">Downloaded. Android will ask before installing.</string>
+    <string name="update_get">Download</string>
+    <string name="update_install">Install</string>
+    <string name="update_later">Later</string>
+    <string name="update_failed">Download failed</string>
+    <string name="update_failed_text">Check your internet and try again. The current version is untouched.</string>
+    <string name="update_retry">Try again</string>
 </resources>

@@ -42,6 +42,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         (application as ChaiApplication).brewing.onVisible()
+        // Приложение могло жить в памяти несколько дней
+        (application as ChaiApplication).updates?.checkDaily()
     }
 
     override fun onStop() {

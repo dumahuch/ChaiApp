@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Сюда камера кладёт снимок. Больше ничего наружу не отдаём. -->
+<!-- Сюда камера кладёт снимок, а обновление скачанный файл. Больше ничего наружу не отдаём. -->
 <paths>
     <cache-path name="camera" path="camera/" />
+    <cache-path name="update" path="update/" />
 </paths>

@@ -20,7 +20,8 @@
 
 ## Сборка на GitHub
 - `.github/workflows/build.yml`: `testDebugUnitTest assembleDebug lintDebug`; запуск по отправке в `main` и кнопкой «Run workflow». Документы, `.agents/`, `tools/` и `*.bat` сборку не запускают
-- Идёт около 31 минуты (замер первого запуска, без накопленного кэша). Бесплатно 2000 минут в месяц, это около 60 таких сборок
+- Идёт около 31 минуты (замер первого запуска, без накопленного кэша). Для открытого репозитория бесплатно
 - Скачать APK: github.com/dumahuch/ChaiApp, вкладка «Actions», верхний удачный запуск, внизу «Artifacts», `ChaiApp-stand-apk` (архив, внутри `app-debug.apk`). Это «ChaiApp Стенд». Хранится 7 дней
 - Там же `reports` (тесты и проверка кода); при сбое ещё `screenshots` (снимки, которые сверяются с образцами)
-- Подпись пробной сборки: секрет репозитория `DEBUG_KEYSTORE_BASE64` (это `signing/debug.keystore`). Ключа выпуска на GitHub нет
+- Подпись пробной сборки: секрет репозитория `DEBUG_KEYSTORE_BASE64` (это `signing/debug.keystore`). Выпуск он не подписывает
+- `.github/workflows/release.yml` («Выпуск»): только кнопкой «Run workflow» из `main`; тесты, проверка кода, выпускная сборка, подпись, сверка отпечатка с `tools/release-cert.txt`, выпуск `v<номер>` с `ChaiApp-<номер>.apk`. Секреты: `RELEASE_KEYSTORE_BASE64` (его кладёт в буфер `github-key.bat`), `RELEASE_KEY_PASSWORD`. Уже выпущенный номер не перевыпускает

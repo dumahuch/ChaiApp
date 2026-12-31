@@ -959,4 +959,22 @@
 
     <string name="tour_shelf4">Посуда стоит рядом</string>
     <string name="tour_shelf4_text">Добавь свою гайвань или чайник один раз, с объёмом. Потом выбираешь её в карточке чая, и граммы считаются под неё.</string>
+
+    <string name="update_row">Обновление</string>
+    <string name="update_current">Стоит версия %1$s</string>
+    <string name="update_check">Проверить</string>
+    <string name="update_checking">Проверяю…</string>
+    <string name="update_latest">Новой нет</string>
+    <string name="update_no_net">Нет связи</string>
+    <string name="update_found">Вышла %1$s</string>
+    <string name="update_title">Вышла версия %1$s</string>
+    <string name="update_text">Скачается %1$d МБ. Чаи, дневник и настройки останутся на месте.</string>
+    <string name="update_loading">Скачано %1$d %%</string>
+    <string name="update_ready">Скачано. Android спросит, ставить ли.</string>
+    <string name="update_get">Скачать</string>
+    <string name="update_install">Установить</string>
+    <string name="update_later">Позже</string>
+    <string name="update_failed">Не скачалось</string>
+    <string name="update_failed_text">Проверь интернет и повтори. Нынешняя версия на месте.</string>
+    <string name="update_retry">Повторить</string>
 </resources>

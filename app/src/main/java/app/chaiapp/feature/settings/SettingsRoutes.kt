@@ -45,6 +45,7 @@ internal fun SettingsRoute(nav: NavHostController) {
     // Какой значок стоит, знает только сам Android
     val icons = remember { AppIconSwitch(context.applicationContext) }
     var icon by remember { mutableStateOf(icons.current()) }
+    val update = app.updates?.let { it.state.collectAsStateWithLifecycle().value }
     val shown = prefs ?: return
     fun save(change: suspend TeaRepository.() -> Unit) {
         app.background.launch { app.repository.change() }
@@ -68,10 +69,13 @@ internal fun SettingsRoute(nav: NavHostController) {
                 icon = it
             },
             onAi = { nav.open("ai") },
+            onUpdate = { app.updates?.tap() },
             onStand = if (BuildConfig.DEBUG) ({ nav.open(STAND) }) else null,
         ),
         icon,
         rememberAi(),
+        update,
+        BuildConfig.VERSION_NAME,
     )
 }
 

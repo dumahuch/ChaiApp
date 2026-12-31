@@ -95,6 +95,9 @@ import app.chaiapp.feature.settings.SettingsActions
 import app.chaiapp.feature.settings.SettingsScreen
 import app.chaiapp.feature.settings.SoundSheet
 import app.chaiapp.feature.settings.TourSheet
+import app.chaiapp.feature.update.Release
+import app.chaiapp.feature.update.UpdateSheet
+import app.chaiapp.feature.update.UpdateState
 import app.chaiapp.feature.stand.Samples
 import app.chaiapp.feature.tour.TourOffer
 import app.chaiapp.feature.vessel.DeleteVesselSheet
@@ -507,6 +510,25 @@ class SettingsShots : Shots() {
 
     @Test
     fun settingsLong() = shootLong("settings") { SettingsScreen(prefs.copy(silent = false, pets = false), null, SettingsActions(onStand = {})) }
+
+    @Test
+    fun settingsUpdate() = shootLong("settings-update") {
+        SettingsScreen(prefs, "Вчера", SettingsActions(), update = UpdateState.Found(newRelease), version = "0.3")
+    }
+
+    @Test
+    fun updateFound() = shoot("sheet-update", on = setOf("phone", "narrow")) { Sheet { UpdateSheet(UpdateState.Found(newRelease), {}, {}, {}) } }
+
+    @Test
+    fun updateLoading() = shoot("sheet-update-loading", on = setOf("phone")) { Sheet { UpdateSheet(UpdateState.Loading(newRelease, 40), {}, {}, {}) } }
+
+    @Test
+    fun updateReady() = shoot("sheet-update-ready", on = setOf("phone", "narrow")) { Sheet { UpdateSheet(UpdateState.Ready(newRelease), {}, {}, {}) } }
+
+    @Test
+    fun updateFailed() = shoot("sheet-update-failed", on = setOf("phone", "narrow")) { Sheet { UpdateSheet(UpdateState.Failed(newRelease), {}, {}, {}) } }
+
+    private val newRelease = Release("0.4", "", 16_500_000)
 
     @Test
     fun sound() = shoot("sheet-sound", on = setOf("phone", "narrow", "wide")) { Sheet { SoundSheet(TimerSound.Bowl) {} } }

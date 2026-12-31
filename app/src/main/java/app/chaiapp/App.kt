@@ -66,6 +66,9 @@ import app.chaiapp.feature.settings.SettingsRoute
 import app.chaiapp.feature.stand.StandRoute
 import app.chaiapp.feature.tour.HelloRoute
 import app.chaiapp.feature.tour.TourRoute
+import app.chaiapp.feature.update.UpdateSheet
+import app.chaiapp.feature.update.Updater
+import app.chaiapp.core.ui.SheetHost
 import app.chaiapp.feature.vessel.VesselRoute
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -91,6 +94,7 @@ fun ChaiApp(openTimer: Boolean, onTimerOpened: () -> Unit, shared: String? = nul
     val pets by remember { app.repository.prefs.map { it.pets } }.collectAsStateWithLifecycle(null)
     CompositionLocalProvider(LocalSnack provides snack, LocalPets provides (pets ?: false), LocalDishes provides rememberDishes()) {
         VesselNotes(nav, snack)
+        app.updates?.let { UpdateHost(it, atHome = route == HOME) }
         SharedLink(nav, shared, onSharedOpened)
         val moves = rememberMoves()
         Box(Modifier.fillMaxSize().fog().calmWhileMoving(nav)) {
@@ -140,6 +144,19 @@ fun ChaiApp(openTimer: Boolean, onTimerOpened: () -> Unit, shared: String? = nul
             SnackHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = snackAbove(route)))
         }
     }
+}
+
+/** Шторка обновления. Сама выезжает один раз на версию и только на полке: чай и формы не перебивает. */
+@Composable
+private fun UpdateHost(updates: Updater, atHome: Boolean) {
+    val state by updates.state.collectAsStateWithLifecycle()
+    val open by updates.open.collectAsStateWithLifecycle()
+    val offered by updates.offeredVersion.collectAsStateWithLifecycle()
+    val found = state.found
+    LaunchedEffect(found?.version, offered, atHome) {
+        if (atHome && found != null && found.version != offered) updates.show()
+    }
+    SheetHost(open && found != null, updates::close) { UpdateSheet(state, updates::download, updates::install, updates::close) }
 }
 
 /** Своя посуда для имён и рисунков на всех экранах. */

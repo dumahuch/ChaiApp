@@ -15,6 +15,7 @@ import app.chaiapp.feature.ai.AiDesk
 import app.chaiapp.feature.ai.AiKeepService
 import app.chaiapp.feature.brew.Brewing
 import app.chaiapp.feature.form.AnswerWords
+import app.chaiapp.feature.update.Updater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,6 +34,9 @@ class ChaiApplication : Application() {
 
     /** Запросы к ИИ: одни на всё приложение, ответ доходит и без экрана. */
     val ai by lazy { makeAi(this) }
+
+    /** Новые версии. Null: пробная сборка, ей обновляться неоткуда. */
+    val updates by lazy { if (BuildConfig.DEBUG) null else Updater(this, background, BuildConfig.VERSION_NAME) }
 
     /** Слова, которыми записывается ответ ИИ, на языке приложения. */
     fun answerWords() = AnswerWords(
@@ -65,6 +69,7 @@ class ChaiApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         background.launch { runCatching { repository.cleanPhotos() } }
+        updates?.checkDaily()
     }
 
     companion object {
