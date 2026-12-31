@@ -35,6 +35,28 @@ jobs:
           distribution: temurin
           java-version: '25'
 
+      # Ошибку в секретах видно через минуту, а не после получасовой сборки
+      - name: Проверка ключа и пароля
+        env:
+          KEY: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          PASS: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [ -n "$KEY" ] && [ -n "$PASS" ] || fail "Нет секретов RELEASE_KEYSTORE_BASE64 и RELEASE_KEY_PASSWORD"
+          FILE="$RUNNER_TEMP/check.keystore"
+          trap 'rm -f "$FILE"' EXIT
+          echo "$KEY" | tr -d '[:space:]' | base64 -d > "$FILE" 2>/dev/null || fail "В RELEASE_KEYSTORE_BASE64 не ключ. Запусти github-key.bat и вставь заново"
+          SIZE=$(stat -c %s "$FILE")
+          [ "$SIZE" -gt 2000 ] || fail "В RELEASE_KEYSTORE_BASE64 не ключ или только его часть ($SIZE байт). Запусти github-key.bat и вставь заново"
+          if ! OUT=$(keytool -J-Duser.language=en -list -v -keystore "$FILE" -alias chaiapp -storepass:env PASS 2>&1); then
+            case "$OUT" in
+              *"password was incorrect"*) fail "Неверный пароль в RELEASE_KEY_PASSWORD" ;;
+              *) fail "Ключ не читается. Запусти github-key.bat и вставь RELEASE_KEYSTORE_BASE64 заново" ;;
+            esac
+          fi
+          DIGEST=$(echo "$OUT" | grep -m1 'SHA256:' | awk '{print $2}' | tr -d ':' | tr 'A-F' 'a-f')
+          [ "$DIGEST" = "$(head -1 tools/release-cert.txt | tr -d '[:space:]')" ] || fail "Это другой ключ: обновление с ним не установится"
+
       - uses: gradle/actions/setup-gradle@v6
         with:
           cache-provider: basic
