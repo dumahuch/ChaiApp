@@ -73,7 +73,10 @@ class ChaiApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        background.launch { runCatching { repository.cleanPhotos() } }
+        background.launch {
+            runCatching { repository.cleanPhotos() }
+            runCatching { repository.pruneHistory() }
+        }
         updates?.checkDaily()
     }
 

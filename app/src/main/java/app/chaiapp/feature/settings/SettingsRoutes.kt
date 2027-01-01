@@ -40,6 +40,8 @@ internal fun SettingsRoute(nav: NavHostController) {
     val context = LocalContext.current
     val app = context.applicationContext as ChaiApplication
     val prefs by remember { app.repository.prefs }.collectAsStateWithLifecycle(null)
+    val snack = LocalSnack.current
+    val resources = LocalResources.current
     val now = rememberNow()
     // Проба звука одна: новая обрывает прежнюю, уход с экрана тоже
     val player = remember { PreviewPlayer(context.applicationContext) }
@@ -64,6 +66,16 @@ internal fun SettingsRoute(nav: NavHostController) {
             onSilent = { save { setSilent(it) } },
             onBackup = { nav.open(BACKUP) },
             onHistory = { nav.open("history") },
+            countHistoryBefore = { app.repository.countBrewsBefore(it) },
+            countHistory = { app.repository.countBrews() },
+            onHistoryKeep = { save { setHistoryKeep(it) } },
+            onClearHistory = {
+                app.background.launch {
+                    app.repository.clearHistory()
+                    snack.show(resources.getString(R.string.history_cleared))
+                }
+            },
+            onEmptyHistory = { snack.show(resources.getString(R.string.history_already_empty)) },
             onCurrency = { save { setCurrency(it) } },
             onPets = { save { setPets(it) } },
             onExplain = { chapter -> nav.open(if (chapter == null) "tour" else "tour?chapter=${chapter.name}") },

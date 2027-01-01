@@ -2,6 +2,8 @@ package app.chaiapp.core.data
 
 import android.content.Context
 import androidx.room3.withWriteTransaction
+import java.time.Instant
+import java.time.ZoneId
 import app.chaiapp.core.tea.Vessel
 import app.chaiapp.core.tea.afterEdit
 import app.chaiapp.core.tea.clean
@@ -41,6 +43,7 @@ data class Prefs(
     val copiedBytes: Long = 0,
     /** На вопрос «показать, как тут всё устроено?» уже ответили. */
     val toured: Boolean = false,
+    val historyKeep: HistoryKeep = HistoryKeep.Forever,
     val ai: AiPrefs = AiPrefs(),
 ) {
     companion object {
@@ -54,9 +57,23 @@ data class Prefs(
                 copiedAt = saved[TeaRepository.COPIED_AT]?.toLongOrNull(),
                 copiedBytes = saved[TeaRepository.COPIED_BYTES]?.toLongOrNull() ?: 0,
                 toured = saved[TeaRepository.TOURED] == "1",
+                historyKeep = HistoryKeep.entries.firstOrNull { it.name == saved[TeaRepository.HISTORY_KEEP] } ?: HistoryKeep.Forever,
                 ai = AiPrefs.of(saved),
             )
         }
+    }
+}
+
+/** Сколько времени хранить записи дневника; сами чаи на полке не удаляются. */
+enum class HistoryKeep(val months: Int?) {
+    Forever(null),
+    Months6(6),
+    Year1(12),
+    Years2(24),
+    ;
+
+    fun cutoff(now: Long, zone: ZoneId = ZoneId.systemDefault()): Long? = months?.let {
+        Instant.ofEpochMilli(now).atZone(zone).minusMonths(it.toLong()).toInstant().toEpochMilli()
     }
 }
 
@@ -96,6 +113,26 @@ class TeaRepository(private val db: ChaiDatabase, val photos: PhotoStore, privat
     suspend fun setSilent(on: Boolean) = dao.putSetting(Setting(SILENT, if (on) "1" else "0"))
 
     suspend fun setPets(on: Boolean) = dao.putSetting(Setting(PETS, if (on) "1" else "0"))
+
+    suspend fun countBrews(): Int = dao.countBrews()
+
+    suspend fun countBrewsBefore(keep: HistoryKeep): Int =
+        keep.cutoff(now())?.let { dao.countBrewsBefore(it) } ?: 0
+
+    suspend fun setHistoryKeep(keep: HistoryKeep): Int = db.withWriteTransaction {
+        dao.putSetting(Setting(HISTORY_KEEP, keep.name))
+        keep.cutoff(now())?.let { dao.deleteBrewsBefore(it) } ?: 0
+    }
+
+    suspend fun pruneHistory(): Int {
+        val saved = dao.settingNow(HISTORY_KEEP)
+        val keep = HistoryKeep.entries.firstOrNull { it.name == saved } ?: HistoryKeep.Forever
+        val cutoff = keep.cutoff(now()) ?: return 0
+        return dao.deleteBrewsBefore(cutoff)
+    }
+
+    /** Удалить всю историю чаепитий. Полка, остаток в пачках и счёт жабы не меняются. */
+    suspend fun clearHistory(): Int = dao.deleteAllBrews()
 
     suspend fun setToured() = dao.putSetting(Setting(TOURED, "1"))
 
@@ -464,6 +501,7 @@ class TeaRepository(private val db: ChaiDatabase, val photos: PhotoStore, privat
         internal const val SOUND = "timer_sound"
         internal const val SILENT = "timer_silent"
         internal const val PETS = "pets"
+        internal const val HISTORY_KEEP = "history_keep"
         internal const val COPIED_AT = "copied_at"
         internal const val COPIED_BYTES = "copied_bytes"
         private const val SESSION = "session"
@@ -475,7 +513,7 @@ class TeaRepository(private val db: ChaiDatabase, val photos: PhotoStore, privat
         const val DEFAULT_CURRENCY = "€"
 
         /** Эти настройки переезжают вместе с копией; остальное принадлежит этому телефону. */
-        val COPIED_SETTINGS = setOf(SORT, CURRENCY, SOUND, SILENT, PETS, TOAD)
+        val COPIED_SETTINGS = setOf(SORT, CURRENCY, SOUND, SILENT, PETS, HISTORY_KEEP, TOAD)
 
         fun create(context: Context) = TeaRepository(ChaiDatabase.open(context), PhotoStore(context))
     }

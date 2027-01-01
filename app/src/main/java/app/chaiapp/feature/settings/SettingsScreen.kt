@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -15,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.chaiapp.R
 import app.chaiapp.core.data.AiPay
+import app.chaiapp.core.data.HistoryKeep
 import app.chaiapp.core.data.Prefs
 import app.chaiapp.core.data.TimerSound
 import app.chaiapp.core.theme.ChaiColors
@@ -25,6 +28,7 @@ import app.chaiapp.core.ui.ChaiButton
 import app.chaiapp.core.ui.ChaiButtonKind
 import app.chaiapp.core.ui.ChaiCard
 import app.chaiapp.core.ui.ChaiRow
+import app.chaiapp.core.ui.DangerChoice
 import app.chaiapp.core.ui.PickRow
 import app.chaiapp.core.ui.RowsOnlyPadding
 import app.chaiapp.core.ui.RowsPadding
@@ -39,12 +43,18 @@ import app.chaiapp.feature.ai.AiUi
 import app.chaiapp.feature.tour.TourChapter
 import app.chaiapp.feature.update.UpdateState
 import app.chaiapp.feature.update.updateValue
+import kotlinx.coroutines.launch
 
 class SettingsActions(
     val onSound: (TimerSound) -> Unit = {},
     val onSilent: (Boolean) -> Unit = {},
     val onBackup: () -> Unit = {},
     val onHistory: () -> Unit = {},
+    val countHistoryBefore: suspend (HistoryKeep) -> Int = { 0 },
+    val countHistory: suspend () -> Int = { 0 },
+    val onHistoryKeep: (HistoryKeep) -> Unit = {},
+    val onClearHistory: () -> Unit = {},
+    val onEmptyHistory: () -> Unit = {},
     val onCurrency: (String) -> Unit = {},
     val onPets: (Boolean) -> Unit = {},
     val onIcon: (AppIcon) -> Unit = {},
@@ -76,7 +86,14 @@ private val currencies = listOf(
     "zł" to R.string.currency_pln,
 )
 
-private enum class SettingsSheet { Sound, Currency, Icon, Language, About, Tour }
+private enum class SettingsSheet { Sound, Currency, Icon, Language, About, HistoryKeep, PruneHistory, ClearHistory, Tour }
+
+private fun historyKeepTitle(keep: HistoryKeep): Int = when (keep) {
+    HistoryKeep.Forever -> R.string.history_keep_forever
+    HistoryKeep.Months6 -> R.string.history_keep_6m
+    HistoryKeep.Year1 -> R.string.history_keep_1y
+    HistoryKeep.Years2 -> R.string.history_keep_2y
+}
 
 /** [copied]: когда сохранена последняя копия, уже словами. [update] null: пробная сборка, строки обновления нет. */
 @Composable
@@ -91,6 +108,9 @@ fun SettingsScreen(
     language: AppLanguage = AppLanguage.System,
 ) {
     var sheet by rememberSaveable { mutableStateOf<SettingsSheet?>(null) }
+    var pendingKeep by rememberSaveable { mutableStateOf<HistoryKeep?>(null) }
+    var pendingDeleteCount by rememberSaveable { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
     ScreenList {
         item("title") { ScreenTitle(stringResource(R.string.settings_title)) }
         if (ai != null) {
@@ -112,6 +132,20 @@ fun SettingsScreen(
             ChaiCard(title = stringResource(R.string.settings_data), padding = RowsPadding) {
                 ChaiRow(stringResource(R.string.backup_title), Modifier.tourAnchor("backup", 0.dp), value = copied, first = true, onClick = actions.onBackup)
                 ChaiRow(stringResource(R.string.settings_history), onClick = actions.onHistory)
+                ChaiRow(stringResource(R.string.settings_history_keep), value = stringResource(historyKeepTitle(prefs.historyKeep))) {
+                    sheet = SettingsSheet.HistoryKeep
+                }
+                ChaiRow(stringResource(R.string.settings_history_clear)) {
+                    scope.launch {
+                        val count = actions.countHistory()
+                        if (count == 0) {
+                            actions.onEmptyHistory()
+                        } else {
+                            pendingDeleteCount = count
+                            sheet = SettingsSheet.ClearHistory
+                        }
+                    }
+                }
             }
         }
         item("general") {
@@ -176,6 +210,56 @@ fun SettingsScreen(
                     actions.onGithub()
                 }
             }
+            SettingsSheet.HistoryKeep -> {
+                HistoryKeepSheet(prefs.historyKeep) { picked ->
+                    if (picked == prefs.historyKeep) {
+                        sheet = null
+                    } else {
+                        scope.launch {
+                            val count = actions.countHistoryBefore(picked)
+                            if (count > 0) {
+                                pendingKeep = picked
+                                pendingDeleteCount = count
+                                sheet = SettingsSheet.PruneHistory
+                            } else {
+                                sheet = null
+                                actions.onHistoryKeep(picked)
+                            }
+                        }
+                    }
+                }
+            }
+            SettingsSheet.PruneHistory -> {
+                val target = pendingKeep ?: HistoryKeep.Forever
+                SheetTitle(
+                    stringResource(R.string.history_prune_title),
+                    pluralStringResource(R.plurals.history_prune_text, pendingDeleteCount, pendingDeleteCount),
+                )
+                DangerChoice(
+                    stringResource(R.string.stay),
+                    stringResource(R.string.delete),
+                    onStay = { sheet = null },
+                    onDanger = {
+                        sheet = null
+                        actions.onHistoryKeep(target)
+                    },
+                )
+            }
+            SettingsSheet.ClearHistory -> {
+                SheetTitle(
+                    stringResource(R.string.history_clear_title),
+                    pluralStringResource(R.plurals.history_clear_text, pendingDeleteCount, pendingDeleteCount),
+                )
+                DangerChoice(
+                    stringResource(R.string.stay),
+                    stringResource(R.string.history_clear_confirm),
+                    onStay = { sheet = null },
+                    onDanger = {
+                        sheet = null
+                        actions.onClearHistory()
+                    },
+                )
+            }
             SettingsSheet.Tour -> {
                 TourSheet {
                     actions.onExplain(it)
@@ -234,6 +318,14 @@ fun ColumnScope.LanguageSheet(selected: AppLanguage, onPick: (AppLanguage) -> Un
     SheetTitle(stringResource(R.string.settings_language))
     AppLanguage.entries.forEachIndexed { index, item ->
         PickRow(stringResource(item.title), item == selected, { onPick(item) }, first = index == 0)
+    }
+}
+
+@Composable
+fun ColumnScope.HistoryKeepSheet(selected: HistoryKeep, onPick: (HistoryKeep) -> Unit) {
+    SheetTitle(stringResource(R.string.settings_history_keep), stringResource(R.string.history_keep_note))
+    HistoryKeep.entries.forEachIndexed { index, item ->
+        PickRow(stringResource(historyKeepTitle(item)), item == selected, { onPick(item) }, first = index == 0)
     }
 }
 

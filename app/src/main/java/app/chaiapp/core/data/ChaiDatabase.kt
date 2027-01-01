@@ -79,6 +79,18 @@ interface TeaDao {
     @Query("DELETE FROM brew WHERE id = :id")
     suspend fun deleteBrew(id: Long)
 
+    @Query("SELECT COUNT(*) FROM brew WHERE at < :before")
+    suspend fun countBrewsBefore(before: Long): Int
+
+    @Query("DELETE FROM brew WHERE at < :before")
+    suspend fun deleteBrewsBefore(before: Long): Int
+
+    @Query("DELETE FROM brew")
+    suspend fun deleteAllBrews(): Int
+
+    @Query("SELECT COUNT(*) FROM brew")
+    suspend fun countBrews(): Int
+
     @Query("SELECT MAX(at) FROM brew WHERE teaId = :teaId")
     suspend fun lastBrewAt(teaId: Long): Long?
 

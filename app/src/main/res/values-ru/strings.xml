@@ -1085,4 +1085,28 @@
     <string name="about_version">Версия %1$s</string>
     <string name="about_text">Личный чайный дневник без рекламы и своего сервера. Все записи, фото и API-ключ хранятся только на телефоне.</string>
     <string name="about_github">Страница на GitHub</string>
+    <string name="settings_history_keep">Хранить историю</string>
+    <string name="history_keep_note">Старые записи уйдут из дневника сами; чаи на полке останутся</string>
+    <string name="history_keep_forever">Всегда</string>
+    <string name="history_keep_6m">6 месяцев</string>
+    <string name="history_keep_1y">1 год</string>
+    <string name="history_keep_2y">2 года</string>
+    <string name="settings_history_clear">Очистить историю</string>
+    <string name="history_prune_title">Удалить старые записи?</string>
+    <plurals name="history_prune_text">
+        <item quantity="one">%1$d старая запись уйдёт из дневника. Чаи и остаток граммов останутся.</item>
+        <item quantity="few">%1$d старые записи уйдут из дневника. Чаи и остаток граммов останутся.</item>
+        <item quantity="many">%1$d старых записей уйдут из дневника. Чаи и остаток граммов останутся.</item>
+        <item quantity="other">%1$d старой записи уйдут из дневника. Чаи и остаток граммов останутся.</item>
+    </plurals>
+    <string name="history_clear_title">Очистить всю историю?</string>
+    <plurals name="history_clear_text">
+        <item quantity="one">%1$d запись уйдёт из дневника. Чаи и остаток граммов останутся.</item>
+        <item quantity="few">%1$d записи уйдут из дневника. Чаи и остаток граммов останутся.</item>
+        <item quantity="many">%1$d записей уйдут из дневника. Чаи и остаток граммов останутся.</item>
+        <item quantity="other">%1$d записи уйдут из дневника. Чаи и остаток граммов останутся.</item>
+    </plurals>
+    <string name="history_clear_confirm">Очистить</string>
+    <string name="history_cleared">История очищена</string>
+    <string name="history_already_empty">История и так пуста</string>
 </resources>
