@@ -938,4 +938,13 @@
     <string name="update_failed">Download failed</string>
     <string name="update_failed_text">Check your internet and try again. The current version is untouched.</string>
     <string name="update_retry">Try again</string>
+    <string name="taste_family_floral">Floral</string>
+    <string name="taste_family_fruity">Fruity</string>
+    <string name="taste_family_sweet">Sweet</string>
+    <string name="taste_family_nutty">Nutty &amp; Roasted</string>
+    <string name="taste_family_woody">Woody &amp; Earthy</string>
+    <string name="taste_family_spicy">Spicy</string>
+    <string name="taste_family_smoky">Smoky</string>
+    <string name="taste_family_vegetal">Vegetal</string>
+    <string name="taste_family_mineral">Mineral &amp; Marine</string>
 </resources>

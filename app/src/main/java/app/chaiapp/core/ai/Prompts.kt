@@ -2,15 +2,16 @@ package app.chaiapp.core.ai
 
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.tea.VesselKind
+import app.chaiapp.core.tea.tasteVocabulary
 import org.json.JSONArray
 import org.json.JSONObject
 
 /*
- * Промпты. Источник: docs/ai-info-prompt.md (версия 6) и docs/ai-photo-prompt.md (версия 8).
+ * Промпты. Источник: docs/ai-info-prompt.md (версия 7) и docs/ai-photo-prompt.md (версия 8).
  * Меняешь здесь, меняй и там. Перед выпуском с новым промптом: контрольный набор на стенде.
  */
 
-const val CARD_PROMPT_VERSION = 6
+const val CARD_PROMPT_VERSION = 7
 
 fun cardInstruction(language: String): String {
     val region = if (language == "Russian") "Мэнхай, Юньнань" else "Menghai, Yunnan"
@@ -71,7 +72,7 @@ TEXT
 - Write in $language. Short noun phrases. No sentences, no marketing words, no Chinese characters.
 - region: at most 40 characters, place then province: "$region".
 - processing: at most 40 characters.
-- taste: 1 to 5 single words, capitalised: $tastes.
+- taste: 1 to 5 capitalised notes, prefer words from this fixed vocabulary: ${tasteVocabulary(language)}. Example: $tastes.
 
 CONFIDENCE
 - high: the package or the page names the tea and gives brewing advice.

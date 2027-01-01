@@ -977,4 +977,13 @@
     <string name="update_failed">Не скачалось</string>
     <string name="update_failed_text">Проверь интернет и повтори. Нынешняя версия на месте.</string>
     <string name="update_retry">Повторить</string>
+    <string name="taste_family_floral">Цветочный</string>
+    <string name="taste_family_fruity">Фруктовый</string>
+    <string name="taste_family_sweet">Сладкий</string>
+    <string name="taste_family_nutty">Ореховый</string>
+    <string name="taste_family_woody">Древесный</string>
+    <string name="taste_family_spicy">Пряный</string>
+    <string name="taste_family_smoky">Дымный</string>
+    <string name="taste_family_vegetal">Травяной</string>
+    <string name="taste_family_mineral">Минеральный</string>
 </resources>
