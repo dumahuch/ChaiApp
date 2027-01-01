@@ -381,7 +381,7 @@ private fun EmptyPage(bottom: Dp, title: @Composable () -> Unit, text: Pair<Int,
 }
 
 @Composable
-private fun ShelfCat() = ScenePet(R.drawable.pet_cat, stringResource(R.string.cat_shelf), R.raw.cat_live)
+private fun ShelfCat() = ScenePet(R.drawable.pet_cat, stringResource(R.string.cat_shelf))
 
 private fun LazyGridScope.wide(key: String, content: @Composable () -> Unit) =
     item(key = key, span = { GridItemSpan(maxLineSpan) }) { Box(contentAlignment = Alignment.Center) { content() } }

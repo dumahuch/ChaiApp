@@ -176,7 +176,7 @@ private fun MoneyCard(ui: AiUi, modifier: Modifier, onChange: () -> Unit) {
             val side = if (isBigFont()) ChaiSize.petLens else ChaiSize.petMoney
             if (LocalPets.current) Pet(if (ui.stopped || ui.prefs.low) R.drawable.piglet else R.drawable.piglet_happy, side, stringResource(R.string.piglet))
             Column(Modifier.weight(1f)) {
-                val sum = if (before) stringResource(R.string.money_about, moneyText(ui.prefs.balance)) else stringResource(R.string.money, moneyText(ui.spent))
+                val sum = stringResource(R.string.money_about, moneyText(if (before) ui.prefs.balance else ui.spent))
                 Text(sum, style = ChaiType.title, color = ChaiColors.ink)
                 val note = when {
                     before && ui.stopped -> stringResource(R.string.ai_stopped)

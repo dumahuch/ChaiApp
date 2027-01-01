@@ -1,16 +1,9 @@
 package app.chaiapp.core.ui
 
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.BitmapFactory
-import android.graphics.ImageDecoder
-import android.graphics.drawable.AnimatedImageDrawable
-import android.graphics.drawable.Drawable
-import android.os.Handler
-import android.os.Looper
 import android.util.LruCache
 import androidx.annotation.DrawableRes
-import androidx.annotation.RawRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -30,12 +23,9 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
@@ -60,7 +50,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -442,67 +431,20 @@ val LocalPets = staticCompositionLocalOf { true }
 
 /** Питомец в сценке: на низком экране меньше, чтобы кнопки оставались видны. */
 @Composable
-fun ScenePet(@DrawableRes still: Int, description: String, @RawRes live: Int? = null) {
+fun ScenePet(@DrawableRes still: Int, description: String) {
     val window = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
     val height = if (isLowWindow()) window * 0.28f else minOf(ChaiSize.petHigh, window * 0.3f)
-    Box(Modifier.width(ChaiSize.pet).height(height), contentAlignment = Alignment.Center) { Pet(still, ChaiSize.pet, description, live = live, height = height) }
+    Box(Modifier.width(ChaiSize.pet).height(height), contentAlignment = Alignment.Center) { Pet(still, ChaiSize.pet, description, height = height) }
 }
 
 /** Питомец: рисунок не шире [width] и не выше [height]. */
 @Composable
-fun Pet(@DrawableRes still: Int, width: Dp, description: String, modifier: Modifier = Modifier, @RawRes live: Int? = null, height: Dp = Dp.Unspecified) {
+fun Pet(@DrawableRes still: Int, width: Dp, description: String, modifier: Modifier = Modifier, height: Dp = Dp.Unspecified) {
     if (!LocalPets.current) return
     val image = ImageBitmap.imageResource(still)
     val ratio = image.width.toFloat() / image.height
     val side = if (height == Dp.Unspecified) width else minOf(width, height * ratio)
-    val frame = modifier.width(side).aspectRatio(ratio)
-    val moving = live != null && !LocalInspectionMode.current && !LocalStill.current && ValueAnimator.areAnimatorsEnabled()
-    if (moving) LivePicture(live, still, description, frame) else Image(image, description, frame)
-}
-
-/** Живой рисунок. Пока он читается или не прочитался, на его месте обычный. */
-@Composable
-private fun LivePicture(@RawRes live: Int, @DrawableRes still: Int, description: String, modifier: Modifier) {
-    val context = LocalContext.current
-    val drawable by produceState<AnimatedImageDrawable?>(null, live) {
-        value = withContext(Dispatchers.IO) {
-            runCatching { ImageDecoder.decodeDrawable(ImageDecoder.createSource(context.resources, live)) as? AnimatedImageDrawable }.getOrNull()
-        }
-    }
-    val ready = drawable
-    if (ready == null) {
-        Image(ImageBitmap.imageResource(still), description, modifier)
-        return
-    }
-    var frame by remember { mutableIntStateOf(0) }
-    DisposableEffect(ready) {
-        val handler = Handler(Looper.getMainLooper())
-        ready.callback = object : Drawable.Callback {
-            override fun invalidateDrawable(who: Drawable) {
-                frame++
-            }
-
-            override fun scheduleDrawable(who: Drawable, what: Runnable, at: Long) {
-                handler.postAtTime(what, who, at)
-            }
-
-            override fun unscheduleDrawable(who: Drawable, what: Runnable) = handler.removeCallbacks(what, who)
-        }
-        ready.start()
-        onDispose {
-            ready.stop()
-            ready.callback = null
-            handler.removeCallbacksAndMessages(ready)
-        }
-    }
-    // Живой рисунок называется так же, как неподвижный: иначе программа чтения с экрана его не видит
-    Canvas(modifier.semantics { contentDescription = description }) {
-        // Чтение счётчика и есть подписка: новый кадр перерисовывает только этот рисунок
-        if (frame >= 0) {
-            ready.setBounds(0, 0, size.width.toInt(), size.height.toInt())
-            drawIntoCanvas { ready.draw(it.nativeCanvas) }
-        }
-    }
+    Image(image, description, modifier.width(side).aspectRatio(ratio))
 }
 
 /** Чайная жаба из глины: чем больше чаепитий, тем темнее. Полный загар к [TOAD_FULL]. */

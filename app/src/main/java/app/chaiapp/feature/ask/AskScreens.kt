@@ -201,14 +201,14 @@ private fun Slot(shot: Shot, name: String?, photo: (String) -> File, importing: 
 
 /* Ожидание */
 
-private class WaitScene(val picture: Int, val text: Int, val live: Int? = null)
+private class WaitScene(val picture: Int, val text: Int)
 
 private val scenes = listOf(
-    WaitScene(R.drawable.monkey_wait, R.string.wait_1, R.raw.monkey_live),
+    WaitScene(R.drawable.monkey_wait, R.string.wait_1),
     WaitScene(R.drawable.monkey_climb, R.string.wait_2),
-    WaitScene(R.drawable.monkey_wait, R.string.wait_3, R.raw.monkey_live),
+    WaitScene(R.drawable.monkey_wait, R.string.wait_3),
     WaitScene(R.drawable.monkey_climb, R.string.wait_4),
-    WaitScene(R.drawable.monkey_wait, R.string.wait_5, R.raw.monkey_live),
+    WaitScene(R.drawable.monkey_wait, R.string.wait_5),
     WaitScene(R.drawable.monkey_market, R.string.wait_6),
     WaitScene(R.drawable.monkey_count, R.string.wait_7),
     WaitScene(R.drawable.monkey_climb, R.string.wait_8),
@@ -240,7 +240,7 @@ fun WaitScreen(pack: Boolean, link: Boolean, onCancel: () -> Unit, firstScene: I
         val now = scenes[scene]
         Scene(
             stringResource(if (LocalPets.current) now.text else R.string.wait_plain), null,
-            picture = { ScenePet(now.picture, stringResource(R.string.monkey), now.live) },
+            picture = { ScenePet(now.picture, stringResource(R.string.monkey)) },
         ) {
             Column(
                 Modifier.padding(top = ChaiSpace.s4).semantics { liveRegion = LiveRegionMode.Polite },

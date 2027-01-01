@@ -348,7 +348,7 @@ private fun RestScene(session: BrewSession, seconds: State<Int>, part: () -> Flo
                         }
                     },
             ) {
-                Pet(R.drawable.pet_turtle, wide * 0.44f, stringResource(R.string.turtle), live = if (session.running) R.raw.turtle_live else null)
+                Pet(R.drawable.pet_turtle, wide * 0.44f, stringResource(R.string.turtle))
             }
         }
     }

@@ -20,7 +20,7 @@ fun TourOffer(onShow: () -> Unit, onSkip: () -> Unit) {
         val count = TourChapter.entries.size
         Scene(
             stringResource(R.string.tour_hello), pluralStringResource(R.plurals.tour_hello_text, count, count),
-            picture = { ScenePet(R.drawable.pet_cat, stringResource(R.string.cat_shelf), R.raw.cat_live) },
+            picture = { ScenePet(R.drawable.pet_cat, stringResource(R.string.cat_shelf)) },
         )
     }
 }
