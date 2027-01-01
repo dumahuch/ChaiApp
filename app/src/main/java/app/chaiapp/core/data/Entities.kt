@@ -59,6 +59,8 @@ data class Tea(
     val ownVessel: Long? = null,
     /** Сколько воды наливают в каждую свою посуду именно этому чаю. */
     @ColumnInfo(defaultValue = "") val ownVolumes: Map<Long, Int> = emptyMap(),
+    /** Шесть ощущений во рту (0..3, порядок [app.chaiapp.core.tea.PalateAxis]); пусто: не задано. */
+    @ColumnInfo(defaultValue = "") val palate: List<Int> = emptyList(),
 )
 
 /** Что показывать у своей посуды: рисунок ИИ, свой снимок или готовый рисунок вида. */

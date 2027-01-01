@@ -163,6 +163,10 @@ object ChaiSize {
     val duoColumn = 130.dp
 
     val ring = 300.dp
+    val profileRing = 240.dp
+    val profileArc = 8.dp
+    val profileDot = 10.dp
+    val profileAxis = 20.dp
     val rest = 360.dp
     val restWay = 196.dp
 

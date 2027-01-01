@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import app.chaiapp.ChaiApplication
+import app.chaiapp.PROFILE
 import app.chaiapp.SETTINGS
 import app.chaiapp.TAB
 import app.chaiapp.core.ui.LocalSnack
@@ -69,6 +70,7 @@ internal fun HomeRoute(nav: NavHostController, entry: SavedStateHandle, model: H
             onEntry = { open = it },
             onRate = { nav.open("rate?brew=$it") },
             onHistory = { day -> nav.open(if (day == null) "history" else "history?day=${day.toEpochDay()}") },
+            onProfile = { nav.open(PROFILE) },
             onSettings = { nav.open(SETTINGS) },
             onVessel = { nav.open("vessel?id=$it") },
             onNewVessel = { nav.open("vessel?kind=${it.name}") },

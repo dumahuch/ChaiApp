@@ -1,7 +1,9 @@
 package app.chaiapp.core.ai
 
 import app.chaiapp.core.tea.NumbersFrom
+import app.chaiapp.core.tea.PalateAxis
 import app.chaiapp.core.tea.TeaType
+import app.chaiapp.core.tea.normalizePalate
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -19,6 +21,7 @@ data class TeaAnswer(
     val year: Int? = null,
     val vessel: AnswerVessel? = null,
     val taste: List<String> = emptyList(),
+    val palate: List<Int> = emptyList(),
     val waterMin: Int? = null,
     val waterMax: Int? = null,
     val rinses: Int? = null,
@@ -56,6 +59,8 @@ data class TeaAnswer(
             val waterFits = water.first == null || water.second == null || water.first!! <= water.second!!
             val rinses = o.whole("rinse_count", 0..2)
             val harvest = o.optJSONObject("harvest")
+            val palateObj = o.optJSONObject("palate")
+            val palate = if (palateObj == null) emptyList() else normalizePalate(PalateAxis.entries.map { palateObj.whole(it.key, 1..3) ?: 0 })
             return TeaAnswer(
                 name = o.line("name", 60),
                 type = types[o.optString("type")],
@@ -66,6 +71,7 @@ data class TeaAnswer(
                 vessel = vessels[o.optString("vessel")],
                 taste = o.optJSONArray("taste")?.let { list -> List(list.length()) { clean(list.opt(it) as? String, 24) } }.orEmpty()
                     .map { it.replace(",", "") }.filter { it.isNotEmpty() }.distinct().take(5),
+                palate = palate,
                 waterMin = water.first.takeIf { waterFits },
                 waterMax = water.second.takeIf { waterFits },
                 rinses = rinses,

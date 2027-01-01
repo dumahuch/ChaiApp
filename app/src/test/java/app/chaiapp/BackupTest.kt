@@ -74,9 +74,9 @@ class BackupTest {
         gongfuRatio = 6.5, westernRatio = 1.5, taste = listOf("орех", "сухофрукты"), region = "Юньнань",
         processing = "выдержка", bestVessel = "исин", note = "две\nстроки", photo = "one.jpg", vessel = Vessel.Yixing,
         gaiwanVolume = 110, yixingVolume = 120, westernVolume = 300,
-        numbersFrom = NumbersFrom.Page, numbersEdited = true, sources = listOf("https://shop.example/tea"), ownVessel = 6, ownVolumes = mapOf(6L to 130, 5L to 90),
+        numbersFrom = NumbersFrom.Page, numbersEdited = true, sources = listOf("https://shop.example/tea"), ownVessel = 6, ownVolumes = mapOf(6L to 130, 5L to 90), palate = listOf(3, 2, 1, 0, 1, 1),
     )
-    private val gone = tea.copy(id = 7, name = "Удалённый", status = TeaStatus.Gone, photo = null, lastBrewAt = null, gongfuRatio = null, westernRatio = null, ownVessel = null, ownVolumes = emptyMap())
+    private val gone = tea.copy(id = 7, name = "Удалённый", status = TeaStatus.Gone, photo = null, lastBrewAt = null, gongfuRatio = null, westernRatio = null, ownVessel = null, ownVolumes = emptyMap(), palate = emptyList())
     private val original = Snapshot(
         teas = listOf(tea, gone),
         packs = listOf(Pack(2, 3, 100.0, 42.5, 12.3, "₽", "2019", "Лавка", "https://shop.example/tea"), Pack(5, 3, 50.0, 50.0, null, "€", "", "")),

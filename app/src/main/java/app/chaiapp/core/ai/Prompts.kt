@@ -1,5 +1,6 @@
 package app.chaiapp.core.ai
 
+import app.chaiapp.core.tea.PalateAxis
 import app.chaiapp.core.tea.TeaType
 import app.chaiapp.core.tea.VesselKind
 import app.chaiapp.core.tea.tasteVocabulary
@@ -7,11 +8,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /*
- * Промпты. Источник: docs/ai-info-prompt.md (версия 7) и docs/ai-photo-prompt.md (версия 8).
+ * Промпты. Источник: docs/ai-info-prompt.md (версия 8) и docs/ai-photo-prompt.md (версия 8).
  * Меняешь здесь, меняй и там. Перед выпуском с новым промптом: контрольный набор на стенде.
  */
 
-const val CARD_PROMPT_VERSION = 7
+const val CARD_PROMPT_VERSION = 8
 
 fun cardInstruction(language: String): String {
     val region = if (language == "Russian") "Мэнхай, Юньнань" else "Menghai, Yunnan"
@@ -73,6 +74,7 @@ TEXT
 - region: at most 40 characters, place then province: "$region".
 - processing: at most 40 characters.
 - taste: 1 to 5 capitalised notes, prefer words from this fixed vocabulary: ${tasteVocabulary(language)}. Example: $tastes.
+- palate: optional mouthfeel of this tea (1 = mild/low, 2 = medium, 3 = strong/high, null if unsure): body, sweet, umami, sour, astringent, bitter.
 
 CONFIDENCE
 - high: the package or the page names the tea and gives brewing advice.
@@ -126,6 +128,7 @@ fun cardSchema(): JSONObject = objectOf(
     "harvest" to objectOf(true, "season" to choice(listOf("spring", "summer", "autumn", "winter"), nullable = true), "year" to whole(1950, 2100)),
     "vessel" to choice(TeaAnswer.vessels.keys, nullable = true),
     "taste" to list(text(nullable = false), 0, 5, nullable = false),
+    "palate" to objectOf(true, *PalateAxis.entries.map { it.key to whole(1, 3) }.toTypedArray()),
     "water_min_c" to whole(40, 100),
     "water_max_c" to whole(40, 100),
     "rinse_count" to whole(0, 2),

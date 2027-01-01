@@ -1,11 +1,12 @@
 # Данные и расчёты
 
 - `core/data/Entities.kt`: таблицы `tea`, `pack`, `tweak`, `brew`, `vessel` (своя посуда), `draft`, `setting`; `TeaFull` это чай с пачками и поправками
-- `core/data/ChaiDatabase.kt`: база `chai.db` (версия 4, переносится сама через `autoMigrations`) и запросы
+- `core/data/ChaiDatabase.kt`: база `chai.db` (версия 5, переносится сама через `autoMigrations`) и запросы
 - `core/data/TeaRepository.kt`: единственный вход к данным; каждое изменение одной операцией базы
 - `core/data/PhotoStore.kt`: свои фото в `files/photos`, пережаты до 1600, без места съёмки; картинка посуды без фона это `.webp` (`isCutout`), пустые поля обрезаны
 - `core/tea/TeaType.kt`: типы чая, их обычные схемы, посуда, имена кипятка
 - `core/tea/TasteWheel.kt`: постоянный словарь вкусов (9 семейств × 6 нот, RU/EN) и раскладка свободных слов без ИИ
+- `core/tea/Palate.kt`, `core/tea/TeaProfile.kt`: шесть ощущений во рту (`Tea.palate`, 0..3) и расчёт чайного профиля по дневнику без ИИ
 - `core/tea/Recipe.kt`: граммы, секунды, поправки, остаток, списание из пачек
 - `Tea.numbersFrom`, `numbersEdited`, `sources`: откуда числа рецепта, правили ли их, страницы ИИ
 - `Vessel` это «чьи граммы и время помнить»: обычная посуда в `Vessel.standard`, остальные значения только для своей, где заваривают гунфу; вид своей посуды `VesselKind.memory`

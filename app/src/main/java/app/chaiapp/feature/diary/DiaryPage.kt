@@ -30,12 +30,16 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import app.chaiapp.R
 import app.chaiapp.core.data.BrewFull
+import app.chaiapp.core.tea.PROFILE_MIN_BREWS
 import app.chaiapp.core.theme.ChaiColors
 import app.chaiapp.core.theme.ChaiSize
 import app.chaiapp.core.theme.ChaiSpace
 import app.chaiapp.core.theme.ChaiType
 import app.chaiapp.core.ui.ChaiButton
 import app.chaiapp.core.ui.ChaiButtonKind
+import app.chaiapp.core.ui.ChaiCard
+import app.chaiapp.core.ui.ChaiRow
+import app.chaiapp.core.ui.RowsPadding
 import app.chaiapp.core.ui.Stain
 import app.chaiapp.core.ui.ToadPicture
 import app.chaiapp.core.ui.appLocale
@@ -60,11 +64,25 @@ fun LazyListScope.diaryPage(
     onHistory: (LocalDate?) -> Unit,
     /** Питомцы выключены: жабы нет, дневник начинается с недели. */
     pets: Boolean = true,
+    onProfile: (() -> Unit)? = null,
 ) {
     val week = lastWeek(dayOf(now))
     val days = byDay(brews)
     if (pets) item("toad") { Toad(toad) }
     item("week") { Week(week, days, onHistory) }
+    if (onProfile != null && brews.isNotEmpty()) {
+        val rated = brews.count { it.brew.rating > 0 }
+        item("profile") {
+            ChaiCard(padding = RowsPadding) {
+                val caption = if (rated >= PROFILE_MIN_BREWS) {
+                    pluralStringResource(R.plurals.profile_entry_ready, rated, rated)
+                } else {
+                    pluralStringResource(R.plurals.profile_entry_wait, PROFILE_MIN_BREWS - rated, PROFILE_MIN_BREWS - rated)
+                }
+                ChaiRow(stringResource(R.string.profile_title), caption = caption, first = true, onClick = onProfile)
+            }
+        }
+    }
     val recent = brews.filter { dayOf(it.brew.at) >= week.first() }
     if (recent.isEmpty()) {
         item("none") {

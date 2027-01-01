@@ -56,6 +56,7 @@ import app.chaiapp.feature.brew.brewing
 import app.chaiapp.feature.card.CardRoute
 import app.chaiapp.feature.diary.HistoryRoute
 import app.chaiapp.feature.diary.LogRoute
+import app.chaiapp.feature.diary.ProfileRoute
 import app.chaiapp.feature.form.FormRoute
 import app.chaiapp.feature.home.HomeRoute
 import app.chaiapp.feature.home.Tab
@@ -113,6 +114,7 @@ fun ChaiApp(openTimer: Boolean, onTimerOpened: () -> Unit, shared: String? = nul
                 composable(TIMER) { TimerRoute(nav) }
                 composable(RATE, arguments = listOf(navArgument("brew") { nullable = true })) { RateRoute(nav) }
                 composable(HISTORY, arguments = listOf(navArgument("day") { nullable = true })) { HistoryRoute(nav, it.arguments?.getString("day")?.toLongOrNull()) }
+                composable(PROFILE) { ProfileRoute(nav) }
                 composable(LOG) { LogRoute(nav) }
                 composable(SETTINGS) { SettingsRoute(nav) }
                 composable(BACKUP) { BackupRoute(nav) }

@@ -141,6 +141,7 @@ class ShelfActions(
     val onRate: (Long) -> Unit = {},
     /** Null: вся история; иначе сразу с выбранным днём. */
     val onHistory: (LocalDate?) -> Unit = {},
+    val onProfile: () -> Unit = {},
     val onSettings: () -> Unit = {},
     val onVessel: (Long) -> Unit = {},
     val onNewVessel: (VesselKind) -> Unit = {},
@@ -503,7 +504,7 @@ private fun Diary(brews: List<BrewFull>, toad: Int, photo: (String) -> File, now
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         item("title") { DiaryTitle(actions) }
-        diaryPage(brews, toad, now, photo, actions.onEntry, actions.onRate, actions.onHistory, pets)
+        diaryPage(brews, toad, now, photo, actions.onEntry, actions.onRate, actions.onHistory, pets, actions.onProfile)
     }
 }
 

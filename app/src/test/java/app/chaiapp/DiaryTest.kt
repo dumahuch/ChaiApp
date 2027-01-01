@@ -82,6 +82,7 @@ class DiaryTest {
         update(from = 1)
         update(from = 2)
         update(from = 3)
+        update(from = 4)
     }
 
     private fun update(from: Int) = runBlocking {
@@ -128,6 +129,7 @@ class DiaryTest {
             assertEquals("", db.dao().tea(1)!!.packs.single().link)
             assertEquals(emptyList<OwnVessel>(), db.dao().allVessels())
             assertNull("сколько ушло из остатка, тогда не считали", brew.taken)
+            assertEquals(emptyList<Int>(), tea.palate)
         } finally {
             db.close()
         }

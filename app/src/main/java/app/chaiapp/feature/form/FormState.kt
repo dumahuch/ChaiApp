@@ -97,6 +97,8 @@ data class FormState(
     val mine: Map<Vessel, Long> = emptyMap(),
     /** У чая уже есть взвешенные пачки: «Осталось» относится ко всем сразу. */
     val stocked: Boolean = false,
+    /** Шесть ощущений во рту (0..3, порядок [app.chaiapp.core.tea.PalateAxis]). */
+    val palate: List<Int> = emptyList(),
 ) {
     val isEdit: Boolean get() = teaId != null
 
@@ -205,6 +207,7 @@ data class FormState(
             numbersFrom = answer.from.takeIf { answer.gongfu.isNotEmpty() || answer.western.isNotEmpty() },
             numbersEdited = false,
             sources = if (answer.usedLink && ask.link.isNotEmpty()) listOf(ask.link) else emptyList(),
+            palate = if (palate.isEmpty()) answer.palate else palate,
         ).checkedAll()
     }
 
@@ -226,6 +229,7 @@ data class FormState(
             none = HOLES.filter { it in wanted && it !in marks }.toSet(),
             numbersEdited = numbersEdited || (numbers && numbersFrom != null),
             numbersFrom = numbersFrom ?: answer.from.takeIf { numbers },
+            palate = if (palate.isEmpty()) answer.palate else palate,
         )
     }
 
@@ -382,6 +386,7 @@ data class FormState(
         ownVessel?.let { put("ownVessel", it) }
         put("ownVolumes", JSONObject().apply { ownVolumes.forEach { (id, ml) -> put(id.toString(), ml) } })
         put("stocked", stocked)
+        if (palate.isNotEmpty()) put("palate", JSONArray(palate))
         put("values", JSONObject().apply { values.forEach { (field, text) -> put(field.name, text) } })
     }.toString()
 
@@ -412,6 +417,7 @@ data class FormState(
             numbersFrom = numbersFrom,
             numbersEdited = numbersFrom != null && numbersEdited,
             sources = sources,
+            palate = app.chaiapp.core.tea.normalizePalate(palate),
         )
         return tea.copy(
             vessel = shownVessel,
@@ -481,6 +487,7 @@ data class FormState(
                 ownVessel = tea.ownVessel,
                 ownVolumes = tea.ownVolumes,
                 stocked = full.packTotal > 0,
+                palate = tea.palate,
                 values = mapOf(
                     Field.Name to tea.name,
                     Field.TempMin to tea.tempMin.toString(),
@@ -548,6 +555,9 @@ data class FormState(
                     saved.keys().asSequence().associate { it.toLong() to saved.getInt(it).coerceIn(VOLUME_RANGE) }
                 }.orEmpty(),
                 stocked = json.optBoolean("stocked"),
+                palate = json.optJSONArray("palate")?.let { list ->
+                    app.chaiapp.core.tea.normalizePalate(List(list.length()) { list.optInt(it, 0) })
+                }.orEmpty(),
             )
         }.getOrNull()
 

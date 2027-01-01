@@ -80,6 +80,7 @@ fun Snapshot.toJson(createdAt: Long): String = JSONObject().apply {
         put("sources", JSONArray(tea.sources))
         tea.ownVessel?.let { put("ownVessel", it) }
         put("ownVolumes", array(tea.ownVolumes.entries.toList()) { put("vessel", it.key).put("volume", it.value) })
+        if (tea.palate.isNotEmpty()) put("palate", JSONArray(tea.palate))
     })
     put("vessels", array(vessels) { vessel ->
         put("id", vessel.id)
@@ -193,6 +194,7 @@ private fun read(root: JSONObject) = Snapshot(
             // В копиях из 0.1 и 0.2 своей посуды нет
             ownVessel = if (o.has("ownVessel")) o.getLong("ownVessel") else null,
             ownVolumes = if (o.has("ownVolumes")) o.objects("ownVolumes") { it.getLong("vessel") to it.getInt("volume") }.toMap() else emptyMap(),
+            palate = if (o.has("palate")) app.chaiapp.core.tea.normalizePalate(o.numbers("palate")) else emptyList(),
         )
     },
     packs = root.objects("packs") { o ->
@@ -264,7 +266,7 @@ private fun check(snapshot: Snapshot) = with(snapshot) {
     need(settings.all { it.name != TeaRepository.CURRENCY || it.value.length <= 8 }) { "валюта" }
     need(photoNames.all(PHOTO_NAME::matches)) { "имя снимка" }
     // Только то, от чего приложение зависло бы или упало: обычные пределы полей проверяет форма
-    need(teas.all { it.rinses in 0..MAX_LIST && minOf(it.gaiwanVolume, it.yixingVolume, it.westernVolume) > 0 && it.createdAt in TIMES }) { "числа: чаи" }
+    need(teas.all { it.rinses in 0..MAX_LIST && minOf(it.gaiwanVolume, it.yixingVolume, it.westernVolume) > 0 && it.createdAt in TIMES && it.palate.size <= 6 && it.palate.all { v -> v in 0..3 } }) { "числа: чаи" }
     need(packs.all { it.grams >= 0 && it.left >= 0 }) { "числа: пачки" }
     need(brews.all { it.volume > 0 && it.grams >= 0 && it.rating in 0..5 && it.at in TIMES }) { "числа: записи" }
 }

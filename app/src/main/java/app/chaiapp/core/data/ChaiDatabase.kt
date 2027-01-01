@@ -170,11 +170,17 @@ interface TeaDao {
  */
 @Database(
     entities = [Tea::class, Pack::class, Tweak::class, Brew::class, OwnVessel::class, Draft::class, Setting::class],
-    version = 4,
+    version = 5,
     // 2: у записи дневника появилось, сколько граммов ушло из остатка
     // 3: у чая появилось, откуда числа рецепта и сведения
     // 4: своя посуда и страница магазина у пачки
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)],
+    // 5: шесть ощущений во рту у чая
+    autoMigrations = [
+        AutoMigration(from = 1, to = 2),
+        AutoMigration(from = 2, to = 3),
+        AutoMigration(from = 3, to = 4),
+        AutoMigration(from = 4, to = 5),
+    ],
 )
 @ColumnTypeConverters(Converters::class)
 abstract class ChaiDatabase : RoomDatabase() {

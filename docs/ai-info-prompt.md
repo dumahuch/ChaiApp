@@ -1,4 +1,4 @@
-# Промпт для заполнения карточки чая (версия 7)
+# Промпт для заполнения карточки чая (версия 8)
 
 Один текст для всех сервисов. В приложении: `core/ai/Prompts.kt`, меняешь здесь, меняй и там. У Google поиска нет: упаковка, страница по ссылке, потом знания самой модели (решил Дима). На настоящей модели проверен контрольным набором (стенд пробной сборки): только по названию, без фото и ссылки.
 
@@ -69,6 +69,7 @@ TEXT
 - region: at most 40 characters, place then province: "Мэнхай, Юньнань".
 - processing: at most 40 characters.
 - taste: 1 to 5 capitalised notes, prefer words from this fixed vocabulary: {TASTE_VOCABULARY}. Example: "Земля", "Какао".
+- palate: optional mouthfeel of this tea (1 = mild/low, 2 = medium, 3 = strong/high, null if unsure): body, sweet, umami, sour, astringent, bitter.
 
 CONFIDENCE
 - high: the package or the page names the tea and gives brewing advice.
