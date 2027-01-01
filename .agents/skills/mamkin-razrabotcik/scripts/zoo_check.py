@@ -12,8 +12,10 @@
 """
 import argparse, os, re, sys
 from collections import defaultdict
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from palette import to_hex
 
-KINDS = ["шрифты", "размеры текста", "толщины", "отступы", "скругления", "цвета"]
+KINDS = ["шрифты", "размеры текста", "толщины", "высота строки", "разрядка", "отступы", "скругления", "цвета"]
 EXT = {".html", ".css", ".scss", ".js", ".jsx", ".ts", ".tsx", ".vue", ".svelte", ".astro", ".svg", ".kt"}
 SKIP = {"node_modules", "build", "dist", "target", ".git", ".gradle", "test", "androidTest"}
 GENERIC = {"inherit", "initial", "unset", "sans-serif", "serif", "monospace", "system-ui"}
@@ -54,6 +56,7 @@ def scan(text, kt):
     if kt:
         text = re.sub(r"//[^\n]*|/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m.group()), text, flags=re.S)
         for m in re.finditer(r"(?:fontSize\s*=\s*)(\d+(?:\.\d+)?)\.sp", text): out.append(("размеры текста", px(m[1], ""), m.start()))
+        for m in re.finditer(r"lineHeight\s*=\s*(\d+(?:\.\d+)?)\.sp", text): out.append(("высота строки", px(m[1], "") + "sp", m.start()))
         for m in re.finditer(r"FontWeight\.(\w+)|FontWeight\((\d+)\)", text): out.append(("толщины", m[1] or m[2], m.start()))
         for m in re.finditer(r"fontFamily\s*=\s*([\w.]+)", text): out.append(("шрифты", m[1], m.start()))
         for m in re.finditer(r"(?:padding|spacedBy|PaddingValues|Spacer)\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)", text):
@@ -88,6 +91,8 @@ def scan(text, kt):
             out += [("размеры текста", px(*n), m.start()) for n in nums[:1]]
         elif name == "font" and nums:
             out.append(("размеры текста", px(*nums[0]), m.start()))
+            h = re.search(r"\d(?:px|rem|em)\s*/\s*(\d*\.?\d+)(px|rem|em|%)?", val)
+            if h: out.append(("высота строки", "%g%s" % (float(h[1]), h[2] or ""), m.start()))
             f = re.search(r"\d(?:px|rem|em)(?:/\S+)?\s+['\"]?([^,'\"]+)", val)
             if f and f[1].strip().lower() not in GENERIC and "var(" not in f[1]: out.append(("шрифты", f[1].strip(), m.start()))
             w = re.search(r"\b([1-9]00|bold)\b", val)
@@ -95,6 +100,12 @@ def scan(text, kt):
         elif name == "font-weight":
             w = re.match(r"['\"]?(\d{3}|bold|normal)", val)
             if w: out.append(("толщины", {"bold": "700", "normal": "400"}.get(w[1], w[1]), m.start()))
+        elif name == "line-height":
+            h = re.match(r"['\"]?(\d*\.?\d+)(px|rem|em|%)?", val)
+            if h: out.append(("высота строки", "%g%s" % (float(h[1]), h[2] or ""), m.start()))
+        elif name == "letter-spacing":
+            s = re.match(r"['\"]?(-?\d*\.?\d+)(px|rem|em)?", val)
+            if s and float(s[1]): out.append(("разрядка", "%g%s" % (float(s[1]), s[2] or ""), m.start()))
         elif re.match(r"(padding|margin)(-\w+)*$|(row-|column-)?gap$", name):
             out += [("отступы", px(*n), m.start()) for n in nums if float(n[0]) > 0]
         elif name.startswith("border") and name.endswith("radius"):
@@ -115,6 +126,9 @@ def scan(text, kt):
         out.append(("цвета", "#" + h[:6], m.start()))
     for m in re.finditer(r"rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)", text):
         out.append(("цвета", "#%02X%02X%02X" % tuple(min(255, int(x)) for x in m.groups()), m.start()))
+    for m in re.finditer(r"\b(?:hsla?|oklch|oklab|hwb|lch|lab)\((?!\s*from)[^()]*\)", text):
+        h = to_hex(m[0])
+        if h: out.append(("цвета", h[:7].upper(), m.start()))
     return out
 
 def near(kind, x, y):
@@ -177,7 +191,7 @@ def main():
         if n > 2 and total >= 3 * n:  # на малых объёмах редкость ничего не значит
             ask += ["один раз %s: %s  (%s)" % (k, v, found[k][v][0]) for v in vals if len(found[k][v]) == 1]
     if ask:
-        print("Спроси себя, нужна ли разница: %d" % len(ask))
+        print("Спроси себя, нужна ли разница (пара из светлого и тёмного вида не в счёт): %d" % len(ask))
         for l in ask[:30]: print("         " + l)
         if len(ask) > 30: print("         и ещё %d" % (len(ask) - 30))
     if loose:

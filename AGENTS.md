@@ -58,7 +58,7 @@
 - Ключ подписи пробных сборок: `signing/debug.keystore`, не удалять и не класть в git
 
 ## Инструменты проекта
-- Навык mamkin-razrabotcik, копия в `.agents/skills/mamkin-razrabotcik/`. Где навык называет `CLAUDE.md`, это этот файл; `PROGRESS.md`, `PLAN.md` и `DECISIONS.md` это `docs/dev-plan.md`; `DESIGN.md` это `docs/design.md`
+- Навык mamkin-razrabotcik, копия в `.agents/skills/mamkin-razrabotcik/`: `SKILL.md` начинает, в `references/` читать только названное им для случая, скрипты в `scripts/` запускать. Где навык называет `CLAUDE.md`, это этот файл; `PROGRESS.md`, `PLAN.md` и `DECISIONS.md` это `docs/dev-plan.md`; `DESIGN.md` это `docs/design.md`; файлы шагов в `docs/steps/`
 
 ## Сборка и запуск
 - `build.bat`: тесты, снимки, сборка, проверка кода; итог в `results/` (`summary.txt`, `build.log`)
