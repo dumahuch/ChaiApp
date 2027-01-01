@@ -1076,4 +1076,13 @@
     <string name="profile_sheet_notes">Что сюда относится: %1$s</string>
     <string name="profile_sheet_teas">Твои чаи с этим вкусом</string>
     <string name="profile_type_sheet_sub">%1$s, средняя %2$s</string>
+    <string name="settings_language">Язык</string>
+    <string name="lang_system">Как в системе</string>
+    <string name="lang_ru">Русский</string>
+    <string name="lang_en">English</string>
+    <string name="about_row">О приложении</string>
+    <string name="about_title">ChaiApp</string>
+    <string name="about_version">Версия %1$s</string>
+    <string name="about_text">Личный чайный дневник без рекламы и своего сервера. Все записи, фото и API-ключ хранятся только на телефоне.</string>
+    <string name="about_github">Страница на GitHub</string>
 </resources>

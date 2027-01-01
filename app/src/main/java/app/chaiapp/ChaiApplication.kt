@@ -1,6 +1,7 @@
 package app.chaiapp
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewmodel.CreationExtras
 import app.chaiapp.core.data.Backup
@@ -15,6 +16,7 @@ import app.chaiapp.feature.ai.AiDesk
 import app.chaiapp.feature.ai.AiKeepService
 import app.chaiapp.feature.brew.Brewing
 import app.chaiapp.feature.form.AnswerWords
+import app.chaiapp.feature.settings.AppLanguageSwitch
 import app.chaiapp.feature.update.Updater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +24,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 class ChaiApplication : Application() {
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(AppLanguageSwitch.wrapContext(base))
+    }
     val repository by lazy { TeaRepository.create(this) }
 
     /** Дела, которые должны закончиться, даже если экран уже закрыт. */

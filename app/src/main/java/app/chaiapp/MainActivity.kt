@@ -1,5 +1,6 @@
 package app.chaiapp
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -11,8 +12,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.chaiapp.core.tea.linkIn
 import app.chaiapp.core.theme.ChaiTheme
+import app.chaiapp.feature.settings.AppLanguageSwitch
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguageSwitch.wrapContext(newBase))
+    }
+
     /** Нажали на уведомление таймера: открыть таймер. */
     private var toTimer by mutableStateOf(false)
 

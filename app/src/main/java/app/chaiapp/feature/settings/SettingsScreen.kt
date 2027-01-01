@@ -1,9 +1,9 @@
 package app.chaiapp.feature.settings
 
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,8 +17,12 @@ import app.chaiapp.R
 import app.chaiapp.core.data.AiPay
 import app.chaiapp.core.data.Prefs
 import app.chaiapp.core.data.TimerSound
+import app.chaiapp.core.theme.ChaiColors
 import app.chaiapp.core.theme.ChaiSize
-import app.chaiapp.core.ui.Bowl
+import app.chaiapp.core.theme.ChaiSpace
+import app.chaiapp.core.theme.ChaiType
+import app.chaiapp.core.ui.ChaiButton
+import app.chaiapp.core.ui.ChaiButtonKind
 import app.chaiapp.core.ui.ChaiCard
 import app.chaiapp.core.ui.ChaiRow
 import app.chaiapp.core.ui.PickRow
@@ -44,6 +48,8 @@ class SettingsActions(
     val onCurrency: (String) -> Unit = {},
     val onPets: (Boolean) -> Unit = {},
     val onIcon: (AppIcon) -> Unit = {},
+    val onLanguage: (AppLanguage) -> Unit = {},
+    val onGithub: () -> Unit = {},
     val onExplain: (TourChapter?) -> Unit = {},
     /** Только в отладочной сборке: экран с образцами. */
     val onStand: (() -> Unit)? = null,
@@ -70,11 +76,20 @@ private val currencies = listOf(
     "zł" to R.string.currency_pln,
 )
 
-private enum class SettingsSheet { Sound, Currency, Icon, Tour }
+private enum class SettingsSheet { Sound, Currency, Icon, Language, About, Tour }
 
 /** [copied]: когда сохранена последняя копия, уже словами. [update] null: пробная сборка, строки обновления нет. */
 @Composable
-fun SettingsScreen(prefs: Prefs, copied: String?, actions: SettingsActions, icon: AppIcon = AppIcon.Cat, ai: AiUi? = null, update: UpdateState? = null, version: String = "") {
+fun SettingsScreen(
+    prefs: Prefs,
+    copied: String?,
+    actions: SettingsActions,
+    icon: AppIcon = AppIcon.Cat,
+    ai: AiUi? = null,
+    update: UpdateState? = null,
+    version: String = "",
+    language: AppLanguage = AppLanguage.System,
+) {
     var sheet by rememberSaveable { mutableStateOf<SettingsSheet?>(null) }
     ScreenList {
         item("title") { ScreenTitle(stringResource(R.string.settings_title)) }
@@ -114,6 +129,12 @@ fun SettingsScreen(prefs: Prefs, copied: String?, actions: SettingsActions, icon
                 if (update != null) {
                     ChaiRow(stringResource(R.string.update_row), caption = stringResource(R.string.update_current, version), value = updateValue(update), onClick = actions.onUpdate)
                 }
+                ChaiRow(stringResource(R.string.settings_language), value = stringResource(language.title)) {
+                    sheet = SettingsSheet.Language
+                }
+                ChaiRow(stringResource(R.string.about_row), value = version.ifEmpty { null }) {
+                    sheet = SettingsSheet.About
+                }
             }
         }
         item("explain") {
@@ -141,6 +162,18 @@ fun SettingsScreen(prefs: Prefs, copied: String?, actions: SettingsActions, icon
                 IconSheet(icon) {
                     sheet = null
                     actions.onIcon(it)
+                }
+            }
+            SettingsSheet.Language -> {
+                LanguageSheet(language) {
+                    sheet = null
+                    actions.onLanguage(it)
+                }
+            }
+            SettingsSheet.About -> {
+                AboutSheet(version) {
+                    sheet = null
+                    actions.onGithub()
                 }
             }
             SettingsSheet.Tour -> {
@@ -194,4 +227,31 @@ fun ColumnScope.CurrencySheet(selected: String, onPick: (String) -> Unit) {
     currencies.forEachIndexed { index, (sign, name) ->
         PickRow(stringResource(R.string.dotted, stringResource(name), sign), sign == selected, { onPick(sign) }, first = index == 0)
     }
+}
+
+@Composable
+fun ColumnScope.LanguageSheet(selected: AppLanguage, onPick: (AppLanguage) -> Unit) {
+    SheetTitle(stringResource(R.string.settings_language))
+    AppLanguage.entries.forEachIndexed { index, item ->
+        PickRow(stringResource(item.title), item == selected, { onPick(item) }, first = index == 0)
+    }
+}
+
+@Composable
+fun ColumnScope.AboutSheet(version: String, onGithub: () -> Unit) {
+    SheetTitle(
+        stringResource(R.string.about_title),
+        version.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.about_version, it) },
+    )
+    Text(
+        stringResource(R.string.about_text),
+        style = ChaiType.body,
+        color = ChaiColors.inkSoft,
+    )
+    ChaiButton(
+        stringResource(R.string.about_github),
+        onGithub,
+        Modifier.fillMaxWidth().padding(top = ChaiSpace.s4),
+        ChaiButtonKind.Second,
+    )
 }

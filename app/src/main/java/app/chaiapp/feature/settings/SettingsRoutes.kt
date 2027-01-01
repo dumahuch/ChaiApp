@@ -24,6 +24,7 @@ import app.chaiapp.STAND
 import app.chaiapp.core.data.TeaRepository
 import app.chaiapp.core.ui.LocalSnack
 import app.chaiapp.feature.ai.rememberAi
+import app.chaiapp.feature.ask.openPage
 import app.chaiapp.feature.brew.PreviewPlayer
 import app.chaiapp.feature.diary.dateText
 import app.chaiapp.feature.diary.dayOf
@@ -32,6 +33,7 @@ import app.chaiapp.rememberNow
 import kotlinx.coroutines.launch
 
 private const val BACKUP_TYPE = "application/zip"
+private const val GITHUB_URL = "https://github.com/dumahuch/ChaiApp"
 
 @Composable
 internal fun SettingsRoute(nav: NavHostController) {
@@ -45,6 +47,7 @@ internal fun SettingsRoute(nav: NavHostController) {
     // Какой значок стоит, знает только сам Android
     val icons = remember { AppIconSwitch(context.applicationContext) }
     var icon by remember { mutableStateOf(icons.current()) }
+    var language by remember { mutableStateOf(AppLanguageSwitch.current(context)) }
     val update = app.updates?.let { it.state.collectAsStateWithLifecycle().value }
     val shown = prefs ?: return
     fun save(change: suspend TeaRepository.() -> Unit) {
@@ -68,6 +71,11 @@ internal fun SettingsRoute(nav: NavHostController) {
                 icons.set(it)
                 icon = it
             },
+            onLanguage = {
+                language = it
+                AppLanguageSwitch.set(context, it)
+            },
+            onGithub = { context.openPage(GITHUB_URL) },
             onAi = { nav.open("ai") },
             onUpdate = { app.updates?.tap() },
             onStand = if (BuildConfig.DEBUG) ({ nav.open(STAND) }) else null,
@@ -76,6 +84,7 @@ internal fun SettingsRoute(nav: NavHostController) {
         rememberAi(),
         update,
         BuildConfig.VERSION_NAME,
+        language,
     )
 }
 
